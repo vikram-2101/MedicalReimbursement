@@ -6,10 +6,14 @@ import {
 import { SupabaseConnection } from "../../providers/supabase";
 
 export class SupabaseAuditLogRepository implements AuditLogRepository {
-    constructor(private connection: SupabaseConnection) {}
+    constructor(private connection: SupabaseConnection) { }
 
     async create(data: CreateAuditLogData): Promise<AuditLog> {
-        const client = this.connection.getClient();
+        // Use service client to bypass RLS for writing audit logs
+        const client = (this.connection as any).getServiceClient
+            ? (this.connection as any).getServiceClient()
+            : this.connection.getClient();
+
         const { data: result, error } = await client
             .from("audit_logs")
             .insert({

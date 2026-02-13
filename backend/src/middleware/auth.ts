@@ -8,7 +8,6 @@ export const validateApiKey = (
     next: NextFunction
 ): void => {
     const apiKey = req.header("X-API-Key");
-
     if (!apiKey) {
         res.status(401).json({
             success: false,

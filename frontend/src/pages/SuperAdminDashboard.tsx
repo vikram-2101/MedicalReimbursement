@@ -404,6 +404,24 @@ const SuperAdminDashboard = () => {
                                 </div>
                             </div>
                         </div>
+
+                         {/* Retired Verification */}
+                         <div className="bg-blue-50 rounded-lg p-6">
+                            <h3 className="text-lg font-semibold text-blue-900 mb-4">
+                                Retired Verification
+                            </h3>
+                            <div className="space-y-3">
+                                <p className="text-sm text-blue-700">
+                                    Manage registration requests from retired faculty members.
+                                </p>
+                                <button
+                                    onClick={() => navigate("/admin/retired-requests")}
+                                    className="w-full flex items-center justify-center space-x-2 bg-blue-600 text-white px-4 py-2 rounded-md hover:bg-blue-700"
+                                >
+                                    <span>Manage Requests</span>
+                                </button>
+                            </div>
+                        </div>
                     </div>
                 </div>
             </div>

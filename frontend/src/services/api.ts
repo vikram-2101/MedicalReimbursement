@@ -1,6 +1,6 @@
 // API Configuration and base utilities
 const API_BASE_URL =
-    import.meta.env.VITE_API_URL || "http://localhost:3003/api";
+    import.meta.env.VITE_API_URL || "http://localhost:3005/api";
 
 export interface ApiResponse<T = any> {
     success: boolean;
@@ -15,6 +15,13 @@ export interface ApiError {
     timestamp: string;
     path: string;
     stack?: string;
+}
+
+export interface RetiredRegistrationData {
+    name: string;
+    email: string;
+    jnuHealthId: string;
+    dob: string; // YYYY-MM-DD
 }
 
 class ApiService {
@@ -147,6 +154,11 @@ class ApiService {
         return this.request<T>(endpoint, { method: "DELETE" });
     }
 
+    // Retired Faculty Registration
+    async registerRetired(data: RetiredRegistrationData): Promise<ApiResponse<any>> {
+        return this.post<any>("/retired/register", data);
+    }
+
     // File upload with FormData
     async uploadFile<T>(
         endpoint: string,
@@ -197,6 +209,21 @@ class ApiService {
             throw new Error(`Upload error: ${String(error)}`);
         }
     }
+
+    // Admin: Get all retired registration requests
+    async getRetiredRequests(): Promise<ApiResponse<any[]>> {
+        return this.get<any[]>("/retired/requests");
+    }
+
+    // Admin: Approve retired registration request
+    async approveRetiredRequest(id: string): Promise<ApiResponse<void>> {
+        return this.patch<void>(`/retired/requests/${id}/approve`);
+    }
+
+    // Admin: Reject retired registration request
+    async rejectRetiredRequest(id: string): Promise<ApiResponse<void>> {
+        return this.patch<void>(`/retired/requests/${id}/reject`);
+    }
 }
 
 // Create singleton instance
@@ -241,6 +268,12 @@ export const handleApiError = (error: Error): string => {
 
     if (error.message.includes("Network error")) {
         return "Network error. Please check your connection and try again.";
+    }
+
+    // Extract message from "API Error STATUS: Message" format
+    const match = error.message.match(/^API Error \d+:\s*(.*)/);
+    if (match) {
+        return match[1];
     }
 
     return error.message || "An unexpected error occurred.";

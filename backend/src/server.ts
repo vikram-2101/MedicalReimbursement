@@ -1,11 +1,10 @@
 import "module-alias/register";
-import dotenv from "dotenv";
+import "dotenv/config"; // Load env vars before anything else
 import { createApp } from "./app";
 import { logger } from "./utils/logger";
 import { connectDatabase } from "./database/connection";
 
 // Load environment variables
-dotenv.config();
 
 const PORT = process.env.BACKEND_PORT || process.env.PORT || 3003;
 

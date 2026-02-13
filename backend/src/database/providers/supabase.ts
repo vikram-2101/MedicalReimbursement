@@ -7,6 +7,7 @@ import {
     UserRepository,
     AuditLogRepository,
 } from "../../types/database";
+import { RetiredRequestRepository } from "../../types/retired";
 import { logger } from "../../utils/logger";
 
 // Import repository implementations
@@ -14,6 +15,7 @@ import { SupabaseMedicalApplicationRepository } from "../repositories/supabase/M
 import { SupabaseExpenseItemRepository } from "../repositories/supabase/ExpenseItemRepository";
 import { SupabaseAuditLogRepository } from "../repositories/supabase/AuditLogRepository";
 import { SupabaseUserRepository } from "../repositories/supabase/UserRepository";
+import { SupabaseRetiredRequestRepository } from "../repositories/supabase/RetiredRequestRepository";
 
 export interface SupabaseConfig {
     url: string;
@@ -27,6 +29,8 @@ export class SupabaseConnection implements DatabaseConnection {
     private connected = false;
 
     constructor(private config: SupabaseConfig) {}
+
+
 
     async connect(): Promise<void> {
         try {
@@ -108,6 +112,13 @@ export class SupabaseConnection implements DatabaseConnection {
             throw new Error("Supabase client not initialized");
         }
         return new SupabaseAuditLogRepository(this);
+    }
+
+    getRetiredRequestRepository(): RetiredRequestRepository {
+        if (!this.client) {
+            throw new Error("Supabase client not initialized");
+        }
+        return new SupabaseRetiredRequestRepository(this);
     }
 
     getClient(): SupabaseClient {

@@ -1,5 +1,6 @@
-import React from 'react';
 import { BrowserRouter as Router, Routes, Route } from 'react-router-dom';
+import Login from './pages/Login';
+import PrivateRoute from './components/PrivateRoute';
 import Header from './components/Header';
 import EmployeeForm from './pages/EmployeeForm';
 import StatusTracker from './pages/StatusTracker';
@@ -7,6 +8,8 @@ import AdminLogin from './pages/AdminLogin';
 import OBCDashboard from './pages/OBCDashboard';
 import HealthCentreDashboard from './pages/HealthCentreDashboard';
 import SuperAdminDashboard from './pages/SuperAdminDashboard';
+import RetiredSignup from './pages/RetiredSignup';
+import AdminRetiredRequests from './pages/AdminRetiredRequests';
 import { AuthProvider } from './contexts/AuthContext';
 
 function App() {
@@ -17,15 +20,25 @@ function App() {
           <Header />
           <main id="main-content" className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 lg:py-8" role="main">
             <Routes>
-              <Route path="/" element={<EmployeeForm />} />
-              <Route path="/status" element={<StatusTracker />} />
+              <Route path="/login" element={<Login />} />
+              <Route
+                path="/"
+                element={
+                  <PrivateRoute>
+                    <EmployeeForm />
+                  </PrivateRoute>
+                }
+              />
+              <Route path="/status" element={<PrivateRoute><StatusTracker /></PrivateRoute>} />
               <Route path="/admin/login" element={<AdminLogin />} />
-              <Route path="/admin/obc" element={<OBCDashboard />} />
-              <Route path="/admin/health-centre" element={<HealthCentreDashboard />} />
-              <Route path="/admin/super" element={<SuperAdminDashboard />} />
+              <Route path="/admin/obc" element={<PrivateRoute><OBCDashboard /></PrivateRoute>} />
+              <Route path="/admin/health-centre" element={<PrivateRoute><HealthCentreDashboard /></PrivateRoute>} />
+              <Route path="/admin/super" element={<PrivateRoute><SuperAdminDashboard /></PrivateRoute>} />
+              <Route path="/admin/retired-requests" element={<PrivateRoute><AdminRetiredRequests /></PrivateRoute>} />
+              {/* <Route path="/retired-signup" element={<RetiredSignup />} /> */}
             </Routes>
           </main>
-          
+
           {/* Footer */}
           <footer className="bg-gov-neutral-800 text-gov-neutral-300 mt-16" role="contentinfo">
             <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-12">

@@ -26,7 +26,13 @@ const AdminLogin = () => {
                 super_admin: "/admin/super",
             };
 
-            const dashboard = roleToDashboard[user.role] || "/admin/obc";
+            let dashboard = roleToDashboard[user.role] || "/admin/obc";
+            
+            // Special routing for retired verifcation admin
+            if (user.email === "retired.admin@jnu.ac.in" || user.email?.includes("retired")) {
+                dashboard = "/admin/retired-requests";
+            }
+            
             navigate(dashboard, { replace: true });
         }
     }, [user, navigate]);
@@ -45,8 +51,10 @@ const AdminLogin = () => {
                     const storedUser = localStorage.getItem("currentUser");
                     if (storedUser) {
                         const user = JSON.parse(storedUser);
-                        // Redirect based on role from backend
-                        if (user.role === "admin") {
+                        // Redirect based on role and email
+                        if (user.email === "retired.admin@jnu.ac.in" || user.email?.includes("retired")) {
+                            navigate("/admin/retired-requests");
+                        } else if (user.role === "admin") {
                             navigate("/admin/obc");
                         } else if (user.role === "medical_officer") {
                             navigate("/admin/health-centre");

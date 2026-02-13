@@ -23,6 +23,7 @@ import {
 import { SupabaseConnection } from "./providers/supabase";
 // import { PostgreSQLConnection } from "./providers/postgresql";
 import { logger } from "../utils/logger";
+import { MockRetiredRequestRepository } from "./repositories/mock/RetiredRequestRepository";
 
 /**
  * Database Connection Factory
@@ -255,6 +256,14 @@ class MockDatabaseConnection implements DatabaseConnection {
 
     getAuditLogRepository() {
         return new MockAuditLogRepository();
+    }
+
+    getRetiredRequestRepository() {
+        return new MockRetiredRequestRepository();
+    }
+
+    getClient() {
+        return null;
     }
 }
 

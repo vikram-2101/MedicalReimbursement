@@ -145,13 +145,14 @@ router.post(
 router.post(
     "/login",
     asyncHandler(async (req: Request, res: Response): Promise<void> => {
-        const { email, password } = req.body;
+        const { email, username, password } = req.body;
+        const identifier = email || username;
 
         // Validation
-        if (!email || !password) {
+        if (!identifier || !password) {
             res.status(400).json({
                 success: false,
-                message: "Email and password are required",
+                message: "Username/Email and password are required",
             });
             return;
         }
@@ -160,8 +161,9 @@ router.post(
             const db = await getDatabase();
             const userRepo = db.getUserRepository();
 
-            // Find user by email
-            const user = await userRepo.findByEmail(email.toLowerCase());
+            // Find user by email or username
+            const user = await userRepo.findByEmailOrUserId(identifier);
+            console.log(user);
             if (!user) {
                 logger.debug(`Login failed: User not found for email ${email}`);
                 res.status(401).json({
@@ -175,10 +177,9 @@ router.post(
                 `User found: ${user.email}, role: ${user.role}, active: ${user.isActive}`
             );
             logger.debug(
-                `Password hash from DB: ${
-                    user.password
-                        ? user.password.substring(0, 20) + "..."
-                        : "NULL"
+                `Password hash from DB: ${user.password
+                    ? user.password.substring(0, 20) + "..."
+                    : "NULL"
                 }`
             );
 

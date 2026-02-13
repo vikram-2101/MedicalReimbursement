@@ -377,7 +377,10 @@ const EmployeeForm = () => {
                             )}
                         </div>
                     </div>
+
                 </div>
+
+
 
                 {/* Progress Bar */}
                 <div className="mt-6">

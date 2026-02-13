@@ -20,6 +20,7 @@ import fileRoutes from "./routes/files";
 import adminRoutes from "./routes/admin";
 import userRoutes from "./routes/users";
 import reviewRoutes from "./routes/reviews";
+import retiredRoutes from "./routes/retired";
 
 // Load environment variables
 dotenv.config();
@@ -48,7 +49,11 @@ export function createApp(): express.Express {
     app.use(helmet());
     app.use(
         cors({
-            origin: process.env.FRONTEND_URL || "*",
+            origin: [
+                "http://localhost:5173",
+                "http://127.0.0.1:5173",
+                process.env.FRONTEND_URL || "*"
+            ],
             credentials: true,
         })
     );
@@ -113,6 +118,7 @@ export function createApp(): express.Express {
     app.use("/api/admin", adminRoutes);
     app.use("/api/users", userRoutes);
     app.use("/api/reviews", reviewRoutes);
+    app.use("/api/retired", retiredRoutes);
 
     // 404 handler
     app.use(notFoundHandler);

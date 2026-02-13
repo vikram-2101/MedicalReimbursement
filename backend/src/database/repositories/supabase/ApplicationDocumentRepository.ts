@@ -83,7 +83,7 @@ export class SupabaseApplicationDocumentRepository
             query = query.eq("document_type", filters.documentType);
         }
 
-        const { data, error } = await query.order("uploaded_at", {
+        const { data, error } = await query.order("created_at", {
             ascending: false,
         });
         if (error) throw error;

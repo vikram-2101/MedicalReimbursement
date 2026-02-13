@@ -1,5 +1,6 @@
 // Database interface definitions for modular architecture
 // This allows easy swapping between different database providers
+import { RetiredRequestRepository } from "./retired";
 
 export interface DatabaseConfig {
     type: "supabase" | "postgresql" | "mysql" | "mongodb" | "mock";
@@ -30,7 +31,8 @@ export interface DatabaseConnection {
     getApplicationDocumentRepository(): ApplicationDocumentRepository;
     getUserRepository(): UserRepository;
     getAuditLogRepository(): AuditLogRepository;
-}
+    getRetiredRequestRepository(): RetiredRequestRepository;
+    getClient(): any; // Expose underlying client for direct access when needed
 
 export interface DatabaseRepository<T, CreateData, UpdateData> {
     create(data: CreateData): Promise<T>;
@@ -129,12 +131,12 @@ export interface ApplicationDocument {
     fileSize: number;
     filePath: string;
     documentType:
-        | "cghs_card"
-        | "prescription"
-        | "bill"
-        | "receipt"
-        | "medical_certificate"
-        | "other";
+    | "cghs_card"
+    | "prescription"
+    | "bill"
+    | "receipt"
+    | "medical_certificate"
+    | "other";
     uploadedAt: Date;
 }
 
@@ -142,7 +144,7 @@ export interface User {
     id: string;
     email: string;
     password: string;
-    role: "admin" | "super_admin" | "medical_officer";
+    role: "admin" | "super_admin" | "medical_officer" | "employee";
     name: string;
     employeeId?: string;
     department?: string;
@@ -176,32 +178,32 @@ export interface CreateMedicalApplicationData
         | "reviewComments"
         | "processedBy"
         | "processedAt"
-    > {}
+    > { }
 
 export interface CreateExpenseItemData
-    extends Omit<ExpenseItem, "id" | "createdAt" | "updatedAt"> {}
+    extends Omit<ExpenseItem, "id" | "createdAt" | "updatedAt"> { }
 
 export interface CreateApplicationDocumentData
-    extends Omit<ApplicationDocument, "id" | "uploadedAt"> {}
+    extends Omit<ApplicationDocument, "id" | "uploadedAt"> { }
 
 export interface UpdateApplicationDocumentData
-    extends Partial<Omit<CreateApplicationDocumentData, "applicationId">> {}
+    extends Partial<Omit<CreateApplicationDocumentData, "applicationId">> { }
 
 export interface CreateUserData
-    extends Omit<User, "id" | "lastLogin" | "createdAt" | "updatedAt"> {}
+    extends Omit<User, "id" | "lastLogin" | "createdAt" | "updatedAt"> { }
 
 export interface CreateAuditLogData
-    extends Omit<AuditLog, "id" | "timestamp"> {}
+    extends Omit<AuditLog, "id" | "timestamp"> { }
 
 // Update data interfaces
 export interface UpdateMedicalApplicationData
-    extends Partial<Omit<CreateMedicalApplicationData, "submittedAt">> {}
+    extends Partial<Omit<CreateMedicalApplicationData, "submittedAt">> { }
 
 export interface UpdateExpenseItemData
-    extends Partial<Omit<CreateExpenseItemData, "applicationId">> {}
+    extends Partial<Omit<CreateExpenseItemData, "applicationId">> { }
 
 export interface UpdateUserData
-    extends Partial<Omit<CreateUserData, "email">> {}
+    extends Partial<Omit<CreateUserData, "email">> { }
 
 // Repository interfaces
 export interface MedicalApplicationRepository
@@ -261,6 +263,7 @@ export interface ApplicationDocumentRepository
 export interface UserRepository
     extends DatabaseRepository<User, CreateUserData, UpdateUserData> {
     findByEmail(email: string): Promise<User | null>;
+    findByEmailOrUserId(identifier: string): Promise<User | null>;
     findByEmployeeId(employeeId: string): Promise<User | null>;
     findByRole(role: User["role"]): Promise<User[]>;
     updateLastLogin(id: string): Promise<void>;
