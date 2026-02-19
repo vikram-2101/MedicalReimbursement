@@ -8,7 +8,7 @@ import {
 import { SupabaseConnection } from "../../providers/supabase";
 
 export class SupabaseExpenseItemRepository implements ExpenseItemRepository {
-    constructor(private connection: SupabaseConnection) {}
+    constructor(private connection: SupabaseConnection) { }
 
     async create(data: CreateExpenseItemData): Promise<ExpenseItem> {
         const client = this.connection.getClient();
@@ -20,7 +20,7 @@ export class SupabaseExpenseItemRepository implements ExpenseItemRepository {
                 bill_date: data.billDate,
                 description: data.description,
                 amount_claimed: data.amountClaimed,
-                amount_passed: data.amountPassed || 0,
+                amount_approved: data.amountPassed || 0,
             })
             .select()
             .single();
@@ -34,7 +34,7 @@ export class SupabaseExpenseItemRepository implements ExpenseItemRepository {
             billDate: new Date(result.bill_date),
             description: result.description,
             amountClaimed: parseFloat(result.amount_claimed),
-            amountPassed: parseFloat(result.amount_passed),
+            amountPassed: parseFloat(result.amount_approved),
             createdAt: new Date(result.created_at),
             updatedAt: new Date(result.updated_at),
         };
@@ -60,7 +60,7 @@ export class SupabaseExpenseItemRepository implements ExpenseItemRepository {
             billDate: new Date(data.bill_date),
             description: data.description,
             amountClaimed: parseFloat(data.amount_claimed),
-            amountPassed: parseFloat(data.amount_passed),
+            amountPassed: parseFloat(data.amount_approved),
             createdAt: new Date(data.created_at),
             updatedAt: new Date(data.updated_at),
         };
@@ -84,7 +84,7 @@ export class SupabaseExpenseItemRepository implements ExpenseItemRepository {
             billDate: new Date(item.bill_date),
             description: item.description,
             amountClaimed: parseFloat(item.amount_claimed),
-            amountPassed: parseFloat(item.amount_passed),
+            amountPassed: parseFloat(item.amount_approved),
             createdAt: new Date(item.created_at),
             updatedAt: new Date(item.updated_at),
         }));
@@ -100,7 +100,7 @@ export class SupabaseExpenseItemRepository implements ExpenseItemRepository {
         const client = this.connection.getClient();
         const { data, error } = await client
             .from("expense_items")
-            .select("amount_claimed, amount_passed")
+            .select("amount_claimed, amount_approved")
             .eq("application_id", applicationId);
 
         if (error) throw error;
@@ -110,7 +110,7 @@ export class SupabaseExpenseItemRepository implements ExpenseItemRepository {
             0
         );
         const passed = data.reduce(
-            (sum, item) => sum + parseFloat(item.amount_passed || 0),
+            (sum, item) => sum + parseFloat(item.amount_approved || 0),
             0
         );
 
@@ -130,7 +130,7 @@ export class SupabaseExpenseItemRepository implements ExpenseItemRepository {
         if (data.amountClaimed !== undefined)
             updateData.amount_claimed = data.amountClaimed;
         if (data.amountPassed !== undefined)
-            updateData.amount_passed = data.amountPassed;
+            updateData.amount_approved = data.amountPassed;
 
         const { data: result, error } = await client
             .from("expense_items")
@@ -151,7 +151,7 @@ export class SupabaseExpenseItemRepository implements ExpenseItemRepository {
             billDate: new Date(result.bill_date),
             description: result.description,
             amountClaimed: parseFloat(result.amount_claimed),
-            amountPassed: parseFloat(result.amount_passed),
+            amountPassed: parseFloat(result.amount_approved),
             createdAt: new Date(result.created_at),
             updatedAt: new Date(result.updated_at),
         };
@@ -181,5 +181,39 @@ export class SupabaseExpenseItemRepository implements ExpenseItemRepository {
         if (error) throw error;
 
         return count || 0;
+    }
+
+    /**
+     * Update the approved amount for a specific expense item
+     */
+    async updateApprovedAmount(id: string, approvedAmount: number): Promise<ExpenseItem | null> {
+        const client = this.connection.getServiceClient();
+
+        const { data: result, error } = await client
+            .from("expense_items")
+            .update({
+                amount_approved: approvedAmount,
+                updated_at: new Date().toISOString(),
+            })
+            .eq("id", id)
+            .select("*");
+
+        if (error) throw error;
+
+        if (!result || result.length === 0) {
+            return null;
+        }
+
+        return {
+            id: result[0].id,
+            applicationId: result[0].application_id,
+            billNumber: result[0].bill_number,
+            billDate: new Date(result[0].bill_date),
+            description: result[0].description,
+            amountClaimed: parseFloat(result[0].amount_claimed),
+            amountPassed: parseFloat(result[0].amount_approved || 0),
+            createdAt: new Date(result[0].created_at),
+            updatedAt: new Date(result[0].updated_at),
+        };
     }
 }

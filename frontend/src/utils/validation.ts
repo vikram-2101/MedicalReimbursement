@@ -48,28 +48,27 @@ export const validateStep = (
             break;
 
         case 4: // Expense Details
-            if (formData.expenses.length === 0) {
-                errors.expenses = "At least one expense entry is required";
-            } else {
-                formData.expenses.forEach((expense, index) => {
-                    if (!expense.billNumber?.trim()) {
-                        errors[`expense_${index}_billNumber`] =
-                            "Bill number is required";
-                    }
-                    if (!expense.billDate) {
-                        errors[`expense_${index}_billDate`] =
-                            "Bill date is required";
-                    }
-                    if (!expense.description?.trim()) {
-                        errors[`expense_${index}_description`] =
-                            "Description is required";
-                    }
-                    if (!expense.amountClaimed || expense.amountClaimed <= 0) {
-                        errors[`expense_${index}_amountClaimed`] =
-                            "Amount claimed must be greater than 0";
-                    }
-                });
-            }
+            // if (formData.expenses.length === 0) {
+            //     errors.expenses = "At least one expense entry is required";
+            // } else {
+            formData.expenses.forEach((expense, index) => {
+                if (!expense.billNumber?.trim()) {
+                    errors[`expense_${index}_billNumber`] =
+                        "Bill number is required";
+                }
+                if (!expense.billDate) {
+                    errors[`expense_${index}_billDate`] =
+                        "Bill date is required";
+                }
+                if (!expense.description?.trim()) {
+                    errors[`expense_${index}_description`] =
+                        "Description is required";
+                }
+                if (!expense.amountClaimed || expense.amountClaimed <= 0) {
+                    errors[`expense_${index}_amountClaimed`] =
+                        "Amount claimed must be greater than 0";
+                }
+            });
             break;
 
         case 5: // Document Upload

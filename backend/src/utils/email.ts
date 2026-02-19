@@ -96,3 +96,61 @@ export async function sendAccountCreatedEmail(
 
     return sendEmail(email, subject, html);
 }
+
+/**
+ * Send application status update email
+ */
+export async function sendApplicationStatusEmail(
+    email: string,
+    employeeName: string,
+    applicationNumber: string,
+    status: "approved" | "rejected" | "needs_clarification",
+    remarks?: string
+): Promise<boolean> {
+    let subject = "";
+    let color = "";
+    let statusText = "";
+    let message = "";
+
+    switch (status) {
+        case "approved":
+            subject = `Application Approved - ${applicationNumber}`;
+            color = "#16a34a"; // Green
+            statusText = "Approved";
+            message = "We are pleased to inform you that your medical reimbursement application has been approved and forwarded to the Administration Department for final processing and payment.";
+            break;
+        case "rejected":
+            subject = `Application Rejected - ${applicationNumber}`;
+            color = "#dc2626"; // Red
+            statusText = "Rejected";
+            message = "We regret to inform you that your medical reimbursement application has been rejected.";
+            break;
+        case "needs_clarification":
+            subject = `Clarification Required - ${applicationNumber}`;
+            color = "#ca8a04"; // Yellow/Gold
+            statusText = "Needs Clarification";
+            message = "Your application requires further clarification or additional documents before it can be processed.";
+            break;
+    }
+
+    const html = `
+    <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto;">
+        <h2 style="color: ${color};">${subject}</h2>
+        <p>Dear ${employeeName},</p>
+        <p>${message}</p>
+        
+        <div style="background-color: #f3f4f6; padding: 15px; border-radius: 5px; margin: 20px 0;">
+            <p><strong>Application Number:</strong> ${applicationNumber}</p>
+            <p><strong>Status:</strong> <span style="color: ${color}; font-weight: bold;">${statusText}</span></p>
+            ${remarks ? `<p><strong>Remarks/Reason:</strong><br/>${remarks}</p>` : ''}
+        </div>
+
+        <p>Please log in to the portal to view full details${status === 'needs_clarification' ? ' and provide the requested information' : ''}.</p>
+        
+        <hr style="margin: 30px 0; border: none; border-top: 1px solid #e5e7eb;" />
+        <p style="font-size: 12px; color: #6b7280;">This is an automated message from JNU Medical Reimbursement System.</p>
+    </div>
+    `;
+
+    return sendEmail(email, subject, html);
+}

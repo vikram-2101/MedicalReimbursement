@@ -6,7 +6,9 @@ import {
     FileText,
     Eye,
     Download,
+    Loader2,
 } from "lucide-react";
+import { apiService } from "../../services/api";
 
 interface DocumentReviewPanelProps {
     documents: ApplicationDocument[];
@@ -42,6 +44,8 @@ const DocumentReviewPanel: React.FC<DocumentReviewPanelProps> = ({
         {}
     );
     const [loading, setLoading] = useState<string | null>(null);
+    const [viewingDoc, setViewingDoc] = useState<string | null>(null);
+    const [downloadingDoc, setDownloadingDoc] = useState<string | null>(null);
 
     const documentTypes = [
         {
@@ -104,6 +108,63 @@ const DocumentReviewPanel: React.FC<DocumentReviewPanelProps> = ({
             console.error("Error submitting document review:", error);
         } finally {
             setLoading(null);
+        }
+    };
+
+    const handleViewDocument = async (doc: ApplicationDocument) => {
+        if (!doc.file_path) return;
+        setViewingDoc(doc.id);
+        try {
+            // Normalize path separators
+            const normalizedPath = doc.file_path.replace(/\\/g, "/");
+            let cleanPath = normalizedPath;
+
+            // If path contains "uploads/", extract the part from "uploads/" onwards
+            if (cleanPath.includes("uploads/")) {
+                cleanPath = "/uploads/" + cleanPath.split("uploads/")[1];
+            }
+
+            // Use the downloadFile method from api.ts which handles auth
+            const blob = await apiService.downloadFile(cleanPath);
+            const url = window.URL.createObjectURL(blob);
+            window.open(url, "_blank");
+        } catch (error) {
+            console.error("Error viewing document:", error);
+            // You might want to show a toast or error message here
+        } finally {
+            setViewingDoc(null);
+        }
+    };
+
+    const handleDownloadDocument = async (doc: ApplicationDocument) => {
+        if (!doc.file_path) return;
+        setDownloadingDoc(doc.id);
+        try {
+            // Normalize path separators
+            const normalizedPath = doc.file_path.replace(/\\/g, "/");
+            let cleanPath = normalizedPath;
+
+            // If path contains "uploads/", extract the part from "uploads/" onwards
+            if (cleanPath.includes("uploads/")) {
+                cleanPath = "/uploads/" + cleanPath.split("uploads/")[1];
+            }
+
+            // Use the downloadFile method from api.ts which handles auth
+            const blob = await apiService.downloadFile(cleanPath);
+
+            // Create download link
+            const url = window.URL.createObjectURL(blob);
+            const link = document.createElement('a');
+            link.href = url;
+            link.download = doc.file_name || 'document';
+            document.body.appendChild(link);
+            link.click();
+            document.body.removeChild(link);
+            window.URL.revokeObjectURL(url);
+        } catch (error) {
+            console.error("Error downloading document:", error);
+        } finally {
+            setDownloadingDoc(null);
         }
     };
 
@@ -212,16 +273,32 @@ const DocumentReviewPanel: React.FC<DocumentReviewPanelProps> = ({
                                             <div className="flex items-center space-x-3">
                                                 {getStatusBadge(status)}
                                                 <button
-                                                    className="text-blue-600 hover:text-blue-800 p-1"
+                                                    onClick={() =>
+                                                        handleViewDocument(doc)
+                                                    }
+                                                    disabled={viewingDoc === doc.id}
+                                                    className="text-blue-600 hover:text-blue-800 p-1 disabled:opacity-50"
                                                     title="View Document"
                                                 >
-                                                    <Eye className="w-5 h-5" />
+                                                    {viewingDoc === doc.id ? (
+                                                        <Loader2 className="w-5 h-5 animate-spin" />
+                                                    ) : (
+                                                        <Eye className="w-5 h-5" />
+                                                    )}
                                                 </button>
                                                 <button
-                                                    className="text-gray-600 hover:text-gray-800 p-1"
+                                                    onClick={() =>
+                                                        handleDownloadDocument(doc)
+                                                    }
+                                                    disabled={downloadingDoc === doc.id}
+                                                    className="text-gray-600 hover:text-gray-800 p-1 disabled:opacity-50"
                                                     title="Download"
                                                 >
-                                                    <Download className="w-5 h-5" />
+                                                    {downloadingDoc === doc.id ? (
+                                                        <Loader2 className="w-5 h-5 animate-spin" />
+                                                    ) : (
+                                                        <Download className="w-5 h-5" />
+                                                    )}
                                                 </button>
                                                 <button
                                                     onClick={() =>
@@ -356,7 +433,7 @@ const DocumentReviewPanel: React.FC<DocumentReviewPanelProps> = ({
                                                             className="px-4 py-2 text-sm bg-blue-600 text-white rounded hover:bg-blue-700 disabled:opacity-50 flex items-center space-x-2"
                                                         >
                                                             {loading ===
-                                                            doc.id ? (
+                                                                doc.id ? (
                                                                 <>
                                                                     <div className="animate-spin rounded-full h-4 w-4 border-b-2 border-white"></div>
                                                                     <span>

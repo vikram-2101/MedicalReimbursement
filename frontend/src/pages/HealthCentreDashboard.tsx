@@ -1,19 +1,63 @@
 import { useState, useEffect } from "react";
 import { useAuth } from "../contexts/AuthContext";
 import { useNavigate } from "react-router-dom";
-import { Heart, Edit3, Save, ArrowLeft, LogOut } from "lucide-react";
+import { Heart, Edit3, Save, ArrowLeft, LogOut, Filter } from "lucide-react";
 import { adminService } from "../services/admin";
+import { reviewService } from "../services/reviews";
+import { apiService } from "../services/api";
 import type { AdminApplication } from "../services/admin";
+import toast from "react-hot-toast";
+import CommentThread from "../components/review/CommentThread";
 
 const HealthCentreDashboard = () => {
     const { user, logout, loading: authLoading } = useAuth();
     const navigate = useNavigate();
     const [claims, setClaims] = useState<AdminApplication[]>([]);
     const [selectedClaim, setSelectedClaim] = useState<any>(null);
+    const [filterStatus, setFilterStatus] = useState("under_review"); // Default to under_review
     const [editingExpenses, setEditingExpenses] = useState<any[]>([]);
     const [remarks, setRemarks] = useState("");
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState<string | null>(null);
+    const [comments, setComments] = useState<any[]>([]);
+
+    const fetchComments = async (applicationId: string) => {
+        try {
+            const commentsData = await reviewService.getComments(applicationId);
+            setComments(commentsData);
+        } catch (error) {
+            console.error("Error fetching comments:", error);
+        }
+    };
+
+    const handleAddComment = async (commentText: string, isInternal: boolean = false) => {
+        if (!user || !selectedClaim) return;
+        try {
+            await reviewService.addComment({
+                applicationId: selectedClaim.id,
+                commentType: "general",
+                commentText: commentText,
+                isInternal: isInternal,
+            });
+            await fetchComments(selectedClaim.id);
+            toast.success("Comment added successfully");
+        } catch (error: any) {
+            console.error("Error adding comment:", error);
+            toast.error("Failed to add comment");
+        }
+    };
+
+    const handleResolveComment = async (commentId: string) => {
+        if (!selectedClaim) return;
+        try {
+            await reviewService.resolveComment(commentId);
+            await fetchComments(selectedClaim.id);
+            toast.success("Comment resolved");
+        } catch (error) {
+            console.error("Error resolving comment:", error);
+            toast.error("Failed to resolve comment");
+        }
+    };
 
     useEffect(() => {
         // Wait for auth to load
@@ -28,15 +72,15 @@ const HealthCentreDashboard = () => {
         }
 
         fetchApplications();
-    }, [user, navigate, authLoading]);
+    }, [user, navigate, authLoading, filterStatus]); // Re-fetch when filter changes
 
     const fetchApplications = async () => {
         try {
             setLoading(true);
             setError(null);
-            // Health centre sees applications that are under review
+            // Health centre sees applications based on filter
             const response = await adminService.getAllApplications({
-                status: "under_review",
+                status: filterStatus === "all" ? undefined : filterStatus,
                 sortBy: "submittedAt",
                 sortOrder: "desc",
             });
@@ -49,46 +93,45 @@ const HealthCentreDashboard = () => {
         }
     };
 
-    const handleViewClaim = (claim: any) => {
-        const claimDetails = {
-            ...claim,
-            expenses: [
-                {
-                    id: "1",
-                    billNo: "B001",
-                    date: "2024-01-10",
-                    description: "General Consultation",
-                    category: "OPD",
-                    amountClaimed: 3000,
-                    amountPassed: 3000,
-                    remarks: "",
-                },
-                {
-                    id: "2",
-                    billNo: "B002",
-                    date: "2024-01-11",
-                    description: "Blood Tests",
-                    category: "Tests",
-                    amountClaimed: 2500,
-                    amountPassed: 2000,
-                    remarks: "Standard govt. rate applied",
-                },
-                {
-                    id: "3",
-                    billNo: "B003",
-                    date: "2024-01-12",
-                    description: "Medicine",
-                    category: "OPD",
-                    amountClaimed: 3000,
-                    amountPassed: 2500,
-                    remarks: "Generic equivalent rate",
-                },
-            ],
-        };
+    const handleViewClaim = async (claim: any) => {
+        try {
+            setLoading(true);
+            setError(null);
+            const response = await apiService.getApplicationById(claim.id);
 
-        setSelectedClaim(claimDetails);
-        setEditingExpenses([...claimDetails.expenses]);
-        setRemarks("");
+            if (response.success && response.data) {
+                const { application, expenses } = response.data;
+
+                // Map API expenses to UI format
+                const mappedExpenses = expenses.map((exp: any) => ({
+                    id: exp.id,
+                    billNo: exp.billNumber,
+                    date: new Date(exp.billDate).toLocaleDateString("en-IN"),
+                    description: exp.description,
+                    category: "General", // Default as category is not in DB
+                    amountClaimed: exp.amountClaimed,
+                    amountPassed: exp.amountPassed || 0,
+                    remarks: "", // Default as remarks is not in DB for individual expenses
+                }));
+
+                const claimDetails = {
+                    ...application,
+                    expenses: mappedExpenses,
+                };
+
+                setSelectedClaim(claimDetails);
+                setEditingExpenses(mappedExpenses);
+                setRemarks(application.reviewComments || "");
+                fetchComments(claim.id);
+            } else {
+                setError(response.message || "Failed to fetch claim details");
+            }
+        } catch (err: any) {
+            console.error("Error fetching claim details:", err);
+            setError(err.message || "An error occurred while fetching details");
+        } finally {
+            setLoading(false);
+        }
     };
 
     const updateExpenseAmount = (
@@ -103,35 +146,41 @@ const HealthCentreDashboard = () => {
         );
     };
 
-    const handleApprove = () => {
-        // Update the claim with new amounts and remarks
-        const updatedClaim = {
-            ...selectedClaim,
-            expenses: editingExpenses,
-            healthCentreRemarks: remarks,
-            status: "approved",
-            finalAmount: editingExpenses.reduce(
-                (total, expense) => total + (expense.amountPassed || 0),
-                0
-            ),
-        };
+    const handleApprove = async () => {
+        if (!selectedClaim) return;
 
-        setClaims(
-            claims.map((claim) =>
-                claim.id === selectedClaim.id
-                    ? {
-                          ...claim,
-                          status: "approved",
-                          finalAmount: updatedClaim.finalAmount,
-                      }
-                    : claim
-            )
-        );
+        try {
+            // Prepare expense breakdown for backend
+            const expenseBreakdown = editingExpenses.map(expense => ({
+                expenseId: expense.id,
+                approvedAmount: expense.amountPassed || 0
+            }));
 
-        setSelectedClaim(null);
-        alert(
-            "Claim approved and forwarded to Administration for final processing!"
-        );
+            // Use review service to approve with expense breakdown
+            await reviewService.createReview(selectedClaim.id, {
+                reviewStage: "final",
+                decision: "approved",
+                reviewNotes: remarks || "Approved by Health Centre",
+                eligibilityVerified: true,
+                documentsVerified: true,
+                medicalValidityChecked: true,
+                expensesValidated: true,
+                expenseBreakdown: expenseBreakdown, // Send expense data to backend
+            });
+
+            toast.success("Claim approved successfully! Expense breakdown updated.", {
+                duration: 3000,
+                icon: "✅",
+            });
+
+            setSelectedClaim(null);
+            fetchApplications();
+        } catch (error: any) {
+            console.error("Error approving claim:", error);
+            toast.error("Failed to approve claim: " + (error.message || "Unknown error"), {
+                duration: 4000,
+            });
+        }
     };
 
     const getTotalClaimed = () => {
@@ -296,7 +345,7 @@ const HealthCentreDashboard = () => {
                                                                                     .target
                                                                                     .value
                                                                             ) ||
-                                                                                0
+                                                                            0
                                                                         )
                                                                     }
                                                                     className="w-20 px-2 py-1 text-right text-sm border border-gray-300 rounded focus:outline-none focus:ring-1 focus:ring-blue-500"
@@ -402,13 +451,12 @@ const HealthCentreDashboard = () => {
                                                 Adjustment:
                                             </span>
                                             <span
-                                                className={`font-medium ${
-                                                    getTotalClaimed() -
-                                                        getTotalPassed() >
+                                                className={`font-medium ${getTotalClaimed() -
+                                                    getTotalPassed() >
                                                     0
-                                                        ? "text-red-600"
-                                                        : "text-green-600"
-                                                }`}
+                                                    ? "text-red-600"
+                                                    : "text-green-600"
+                                                    }`}
                                             >
                                                 ₹{" "}
                                                 {(
@@ -456,6 +504,18 @@ const HealthCentreDashboard = () => {
                                         </li>
                                         <li>• Verify treatment necessity</li>
                                     </ul>
+                                </div>
+
+                                {/* Comments Section */}
+                                <div className="bg-white border border-gray-200 rounded-lg p-4">
+                                    <CommentThread
+                                        applicationId={selectedClaim.id}
+                                        comments={comments}
+                                        onAddComment={handleAddComment}
+                                        onResolveComment={handleResolveComment}
+                                        currentUserId={user?.id || ""}
+                                        currentUserRole={user?.role || "medical_officer"}
+                                    />
                                 </div>
                             </div>
                         </div>
@@ -543,6 +603,32 @@ const HealthCentreDashboard = () => {
                                 </div>
                             </div>
                         </div>
+
+                        {/* Filters */}
+                        <div className="flex items-center space-x-4 mb-6">
+                            <div className="flex items-center space-x-2">
+                                <Filter className="w-4 h-4 text-gray-500" />
+                                <select
+                                    value={filterStatus}
+                                    onChange={(e) => setFilterStatus(e.target.value)}
+                                    className="px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
+                                >
+                                    <option value="under_review">
+                                        Under Review (Pending Action)
+                                    </option>
+                                    <option value="approved">
+                                        Approved
+                                    </option>
+                                    <option value="rejected">
+                                        Rejected
+                                    </option>
+                                    <option value="needs_clarification">
+                                        Needs Clarification
+                                    </option>
+                                    <option value="all">All Claims</option>
+                                </select>
+                            </div>
+                        </div>
                     </div>
 
                     {/* Claims Table */}
@@ -594,8 +680,17 @@ const HealthCentreDashboard = () => {
                                             {claim.totalAmountClaimed.toLocaleString()}
                                         </td>
                                         <td className="px-4 py-3">
-                                            <span className="px-2 py-1 text-xs font-medium rounded-full bg-yellow-100 text-yellow-800">
-                                                Medical Review
+                                            <span
+                                                className={`px-2 py-1 text-xs font-medium rounded-full ${claim.status === "approved"
+                                                    ? "bg-green-100 text-green-800"
+                                                    : claim.status === "rejected"
+                                                        ? "bg-red-100 text-red-800"
+                                                        : claim.status === "needs_clarification"
+                                                            ? "bg-yellow-100 text-yellow-800"
+                                                            : "bg-blue-100 text-blue-800"
+                                                    }`}
+                                            >
+                                                {claim.status.replace("_", " ").toUpperCase()}
                                             </span>
                                         </td>
                                         <td className="px-4 py-3 text-center">

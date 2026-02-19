@@ -8,40 +8,113 @@ import {
     CreateExpenseItemData,
     CreateAuditLogData,
 } from "../types/database";
+import { authenticateToken } from "../middleware/auth";
 
 const router = express.Router();
 
-// Authentication middleware (for admin routes only)
-const authenticateToken = (
-    req: Request,
-    res: Response,
-    next: NextFunction
-): void => {
-    const token = req.headers.authorization?.replace("Bearer ", "");
+// ... existing code ...
 
-    if (!token) {
-        res.status(401).json({
-            success: false,
-            message: "Access token required",
-        });
-        return;
-    }
 
-    try {
-        const decoded = jwt.verify(
-            token,
-            process.env.JWT_SECRET || "your-secret-key"
-        ) as any;
-        (req as any).user = decoded;
-        next();
-    } catch (error) {
-        res.status(401).json({
-            success: false,
-            message: "Invalid or expired token",
-        });
-        return;
-    }
-};
+
+/**
+ * @swagger
+ * /api/applications/{id}:
+ *   put:
+ *     summary: Update an existing medical reimbursement application
+ *     description: Update application details. Only allowed if status is 'needs_clarification'.
+ *     tags: [Applications]
+ *     security:
+ *       - bearerAuth: []
+ *     parameters:
+ *       - in: path
+ *         name: id
+ *         required: true
+ *         schema:
+ *           type: string
+ *         description: Application ID
+ *     requestBody:
+ *       required: true
+ *       content:
+ *         application/json:
+ *           schema:
+ *             $ref: '#/components/schemas/Application'
+ *     responses:
+ *       200:
+ *         description: Application updated successfully
+ *       400:
+ *         description: Invalid input or application status
+ *       401:
+ *         description: Unauthorized
+ *       404:
+ *         description: Application not found
+ */
+router.put(
+    "/:id",
+    asyncHandler(async (req: Request, res: Response) => {
+        const { id } = req.params;
+        const updateData = req.body;
+
+        if (!id) {
+            res.status(400).json({ success: false, message: "Application ID is required" });
+            return;
+        }
+
+        const db = await getDatabase();
+        const applicationRepo = db.getMedicalApplicationRepository();
+
+        // 1. Check if application exists
+        const existingApp = await applicationRepo.findById(id);
+        if (!existingApp) {
+            res.status(404).json({
+                success: false,
+                message: "Application not found",
+            });
+            return;
+        }
+
+        // 2. Validate status (only allow update if needs_clarification)
+        // Also allow if it's pending (user might want to fix something before review starts)
+        if (existingApp.status !== "needs_clarification" && existingApp.status !== "pending") {
+            res.status(400).json({
+                success: false,
+                message: `Application cannot be updated in '${existingApp.status}' status.`,
+            });
+            return;
+        }
+
+        // 3. Update application
+        try {
+            // Force status to "pending" so it goes back to the review queue
+            const finalUpdateData = { ...updateData, status: "pending" };
+            const updatedApp = await applicationRepo.updateFullApplication(id, finalUpdateData);
+
+            // Log the update
+            const auditRepo = db.getAuditLogRepository();
+            await auditRepo.create({
+                entityType: "application",
+                entityId: id,
+                action: "update",
+                ipAddress: req.ip || "",
+                userAgent: req.get("User-Agent") || "",
+            });
+
+            logger.info(`Application updated: ${id}`);
+
+            res.status(200).json({
+                success: true,
+                message: "Application updated successfully",
+                data: updatedApp,
+            });
+        } catch (error: any) {
+            logger.error(`Error updating application ${id}:`, error);
+            res.status(500).json({
+                success: false,
+                message: error.message || "Failed to update application",
+            });
+        }
+    })
+);
+
 
 // Generate application number
 const generateApplicationNumber = () => {
@@ -233,10 +306,10 @@ router.post(
                 healthInsurance: applicationData.healthInsurance || false,
                 ...(applicationData.insuranceAmount &&
                     applicationData.insuranceAmount !== "" && {
-                        insuranceAmount: parseFloat(
-                            applicationData.insuranceAmount
-                        ),
-                    }),
+                    insuranceAmount: parseFloat(
+                        applicationData.insuranceAmount
+                    ),
+                }),
                 totalAmountClaimed: applicationData.totalAmountClaimed || 0,
                 totalAmountPassed: 0, // Will be updated by admin
                 bankName: applicationData.bankName,

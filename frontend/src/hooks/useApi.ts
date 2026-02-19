@@ -9,6 +9,7 @@ import type { FormData } from "../types/form";
 
 export interface UseApplicationSubmissionResult {
     submitApplication: (formData: FormData) => Promise<void>;
+    updateApplication: (id: string, formData: FormData) => Promise<void>;
     isSubmitting: boolean;
     isSubmitted: boolean;
     submissionResult: ApplicationSubmissionResponse | null;
@@ -45,6 +46,7 @@ export const useApplicationSubmission = (): UseApplicationSubmissionResult => {
             const errorMessage = handleApiError(err as Error);
             setError(errorMessage);
             console.error("Application submission failed:", err);
+            throw err;
         } finally {
             setIsSubmitting(false);
         }
@@ -57,8 +59,31 @@ export const useApplicationSubmission = (): UseApplicationSubmissionResult => {
         setError(null);
     }, []);
 
+    const updateApplication = useCallback(async (id: string, formData: FormData) => {
+        setIsSubmitting(true);
+        setError(null);
+
+        try {
+            console.log("Updating application with data:", id, formData);
+            const result = await applicationService.updateApplication(id, formData);
+
+            setSubmissionResult(result);
+            setIsSubmitted(true);
+
+            console.log("Application updated successfully:", result);
+        } catch (err) {
+            const errorMessage = handleApiError(err as Error);
+            setError(errorMessage);
+            console.error("Application update failed:", err);
+            throw err;
+        } finally {
+            setIsSubmitting(false);
+        }
+    }, []);
+
     return {
         submitApplication,
+        updateApplication,
         isSubmitting,
         isSubmitted,
         submissionResult,
@@ -88,7 +113,7 @@ export const useServerHealth = (): UseServerHealthResult => {
         try {
             // Use the same base URL as the API service
             const API_BASE_URL =
-                import.meta.env.VITE_API_URL || "http://localhost:3003/api";
+                import.meta.env.VITE_API_URL || "http://localhost:3005/api";
             const healthUrl = `${API_BASE_URL.replace("/api", "")}/health`;
 
             const response = await fetch(healthUrl, {

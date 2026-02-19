@@ -42,21 +42,33 @@ export function createApp(): express.Express {
         legacyHeaders: false,
     });
 
-    // Apply rate limiting to all requests
-    app.use(limiter);
+
 
     // Security middleware
     app.use(helmet());
     app.use(
         cors({
-            origin: [
-                "http://localhost:5173",
-                "http://127.0.0.1:5173",
-                process.env.FRONTEND_URL || "*"
-            ],
+            origin: function (origin, callback) {
+                const allowed = [
+                    "http://localhost:5173",
+                    "http://127.0.0.1:5173",
+                ];
+
+                if (!origin || allowed.includes(origin)) {
+                    callback(null, true);
+                } else {
+                    callback(new Error("Not allowed by CORS"));
+                }
+            },
             credentials: true,
+            methods: ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
+            allowedHeaders: ["Content-Type", "Authorization"],
         })
     );
+    // Handle preflight explicitly
+    app.options("*", cors());
+    // Apply rate limiting to all requests
+    app.use(limiter);
     app.use(compression());
 
     // Logging middleware

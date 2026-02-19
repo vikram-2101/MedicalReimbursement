@@ -27,18 +27,23 @@ const Login = () => {
             if (user.role && user.role !== 'employee') {
                 if (user.email === "retired.admin@jnu.ac.in" || user.email?.includes("retired")) {
                     navigate("/admin/retired-requests", { replace: true });
-                } else if (user.role === "admin") {
+                } else if (user.role === "admin" || user.role === "obc") {
                     navigate("/admin/obc", { replace: true });
-                } else if (user.role === "medical_officer") {
+                } else if (user.role === "medical_officer" || user.role === "health-centre") {
                     navigate("/admin/health-centre", { replace: true });
-                } else if (user.role === "super_admin") {
+                } else if (user.role === "super_admin" || user.role === "super-admin") {
                     navigate("/admin/super", { replace: true });
                 } else {
                     navigate("/admin/obc", { replace: true });
                 }
             } else {
                 // Employee redirects to Home (Form)
-                navigate(from, { replace: true });
+                // Prevent employees from being redirected to admin pages if 'from' was set to one
+                if (from.startsWith("/admin")) {
+                    navigate("/", { replace: true });
+                } else {
+                    navigate(from, { replace: true });
+                }
             }
         }
     }, [isAuthenticated, user, navigate, location]);

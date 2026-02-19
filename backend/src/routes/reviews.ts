@@ -4,6 +4,7 @@ import { asyncHandler } from "../middleware/errorHandler";
 import { getDatabase } from "../database/connection";
 import { SupabaseConnection } from "../database/providers/supabase";
 import { logger } from "../utils/logger";
+import { sendApplicationStatusEmail } from "../utils/email";
 
 const router = express.Router();
 
@@ -55,6 +56,15 @@ router.post(
     "/applications/:applicationId",
     asyncHandler(async (req: Request, res: Response) => {
         const { applicationId } = req.params;
+
+        if (!applicationId) {
+            res.status(400).json({
+                success: false,
+                message: "Application ID is required",
+            });
+            return;
+        }
+
         const {
             reviewStage,
             decision,
@@ -68,6 +78,7 @@ router.post(
             internalRemarks,
             rejectionReasons,
             clarificationNeeded,
+            expenseBreakdown, // Array of { expenseId, approvedAmount }
         } = req.body;
 
         const reviewerId = req.user?.userId;
@@ -119,6 +130,83 @@ router.post(
             .single();
 
         if (error) throw error;
+
+        // NEW LOGIC: Update Application Status and Send Email
+        if (decision === "approved" || decision === "rejected" || decision === "needs_clarification") {
+            try {
+                const applicationRepo = db.getMedicalApplicationRepository();
+
+                // Determine new status based on decision AND reviewer role
+                let newStatus: any = "under_review";
+                let emailRemarks = reviewNotes || "";
+
+                if (decision === "approved") {
+                    // OBC approval forwards to Health Centre (status = under_review)
+                    // Health Centre approval is final (status = approved)
+                    if (reviewerRole === "obc" || reviewerRole === "admin") {
+                        newStatus = "under_review"; // Forward to Health Centre
+                        logger.info(`OBC approved application ${applicationId}, forwarding to Health Centre`);
+                    } else if (reviewerRole === "health-centre" || reviewerRole === "medical_officer") {
+                        newStatus = "approved"; // Final approval
+                        logger.info(`Health Centre approved application ${applicationId}, marking as approved`);
+                    } else {
+                        newStatus = "approved"; // Default to approved for other roles
+                    }
+                } else if (decision === "rejected") {
+                    newStatus = "rejected";
+                    emailRemarks = rejectionReasons ? rejectionReasons.join(", ") : reviewNotes;
+                } else if (decision === "needs_clarification") {
+                    newStatus = "needs_clarification";
+                    emailRemarks = clarificationNeeded ? clarificationNeeded.join(", ") : reviewNotes;
+                }
+
+                // Update application status
+                await applicationRepo.updateStatus(applicationId, newStatus, reviewerId, reviewNotes);
+
+                logger.info(`Updated application ${applicationId} status to ${newStatus}`);
+
+                // Update expense breakdown if provided (Health Centre approval)
+                if (expenseBreakdown && Array.isArray(expenseBreakdown) && expenseBreakdown.length > 0) {
+                    const expenseRepo = db.getExpenseItemRepository();
+                    let totalApproved = 0;
+
+                    for (const expense of expenseBreakdown) {
+                        if (expense.expenseId && expense.approvedAmount !== undefined) {
+                            await expenseRepo.updateApprovedAmount(expense.expenseId, expense.approvedAmount);
+                            totalApproved += expense.approvedAmount;
+                            logger.info(`Updated expense ${expense.expenseId} approved amount to ${expense.approvedAmount}`);
+                        }
+                    }
+
+                    // Update total approved amount on the application
+                    if (totalApproved > 0) {
+                        await applicationRepo.update(applicationId, {
+                            totalAmountPassed: totalApproved,
+                        });
+                        logger.info(`Updated application ${applicationId} total approved amount to ${totalApproved}`);
+                    }
+                }
+
+                // Fetch application details for email
+                const application = await applicationRepo.findById(applicationId);
+
+                // Only send email for rejection or clarification (NOT for approved or under_review)
+                if (application && application.email && newStatus !== 'approved' && newStatus !== 'under_review') {
+                    await sendApplicationStatusEmail(
+                        application.email || "",
+                        application.employeeName || "Employee",
+                        application.applicationNumber || "Unknown",
+                        newStatus,
+                        emailRemarks
+                    );
+                    logger.info(`Sent status update email to ${application.email}`);
+                }
+            } catch (updateError) {
+                logger.error("Error updating application status or sending email:", updateError);
+                // Throw the error so the review creation fails if status update fails
+                throw new Error(`Failed to update application status: ${updateError instanceof Error ? updateError.message : 'Unknown error'}`);
+            }
+        }
 
         logger.info(`Review created for application ${applicationId}`, {
             reviewId: data.id,
@@ -194,13 +282,10 @@ router.post(
             .from("review_comments")
             .insert({
                 application_id: applicationId,
-                review_id: reviewId,
-                commenter_id: commenterId,
-                commenter_name: commenterName,
-                commenter_role: commenterRole,
+                document_id: null, // document_id is optional in schema, reviewId seems to be missing in schema
+                author_id: commenterId,
                 comment_type: commentType,
                 comment_text: commentText,
-                parent_comment_id: parentCommentId,
                 is_internal: isInternal ?? true,
             })
             .select()
@@ -231,7 +316,10 @@ router.get(
 
         let query = client
             .from("review_comments")
-            .select("*")
+            .select(`
+                *,
+                author:admin_users!author_id(name, role)
+            `)
             .eq("application_id", applicationId)
             .order("created_at", { ascending: true });
 
@@ -243,9 +331,18 @@ router.get(
 
         if (error) throw error;
 
+        // Map data to match frontend expectations
+        const mappedData = data.map((comment: any) => ({
+            ...comment,
+            reviewer_name: comment.author?.name || "Unknown",
+            reviewer_role: comment.author?.role || "admin",
+            reviewer_id: comment.author_id,
+            is_resolved: comment.resolved
+        }));
+
         res.json({
             success: true,
-            data: data || [],
+            data: mappedData,
         });
     })
 );
@@ -265,7 +362,7 @@ router.patch(
         const { data, error } = await client
             .from("review_comments")
             .update({
-                is_resolved: true,
+                resolved: true,
                 resolved_by: resolvedBy,
                 resolved_at: new Date().toISOString(),
             })

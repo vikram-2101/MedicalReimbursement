@@ -224,6 +224,38 @@ class ApiService {
     async rejectRetiredRequest(id: string): Promise<ApiResponse<void>> {
         return this.patch<void>(`/retired/requests/${id}/reject`);
     }
+
+    // Get application by ID (includes expenses and documents)
+    async getApplicationById(id: string): Promise<ApiResponse<any>> {
+        return this.get<any>(`/applications/${id}`);
+    }
+
+    // Download file
+    async downloadFile(endpoint: string): Promise<Blob> {
+        const url = `${this.baseURL}${endpoint}`;
+        const headers: Record<string, string> = {};
+
+        const token = localStorage.getItem("authToken");
+        if (token) {
+            headers["Authorization"] = `Bearer ${token}`;
+        }
+
+        try {
+            const response = await fetch(url, {
+                method: "GET",
+                headers,
+            });
+
+            if (!response.ok) {
+                throw new Error(`Failed to download file: ${response.statusText}`);
+            }
+
+            return await response.blob();
+        } catch (error) {
+            console.error(`File download failed for ${endpoint}:`, error);
+            throw error;
+        }
+    }
 }
 
 // Create singleton instance

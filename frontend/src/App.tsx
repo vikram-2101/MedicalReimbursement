@@ -11,10 +11,12 @@ import SuperAdminDashboard from './pages/SuperAdminDashboard';
 import RetiredSignup from './pages/RetiredSignup';
 import AdminRetiredRequests from './pages/AdminRetiredRequests';
 import { AuthProvider } from './contexts/AuthContext';
+import { Toaster } from 'react-hot-toast';
 
 function App() {
   return (
     <AuthProvider>
+      <Toaster position="top-right" />
       <Router>
         <div className="min-h-screen bg-gov-neutral-50">
           <Header />
@@ -23,6 +25,14 @@ function App() {
               <Route path="/login" element={<Login />} />
               <Route
                 path="/"
+                element={
+                  <PrivateRoute>
+                    <EmployeeForm />
+                  </PrivateRoute>
+                }
+              />
+              <Route
+                path="/modify/:id"
                 element={
                   <PrivateRoute>
                     <EmployeeForm />
@@ -52,7 +62,7 @@ function App() {
                     <li><a href="#" className="hover:text-white transition-colors">Guidelines</a></li>
                   </ul>
                 </div>
-                
+
                 <div>
                   <h3 className="text-lg font-semibold text-white mb-4">Support</h3>
                   <ul className="space-y-3">
@@ -62,7 +72,7 @@ function App() {
                     <li><a href="#" className="hover:text-white transition-colors">Technical Issues</a></li>
                   </ul>
                 </div>
-                
+
                 <div>
                   <h3 className="text-lg font-semibold text-white mb-4">University</h3>
                   <ul className="space-y-3">
@@ -72,7 +82,7 @@ function App() {
                     <li><a href="#" className="hover:text-white transition-colors">Administration</a></li>
                   </ul>
                 </div>
-                
+
                 <div>
                   <h3 className="text-lg font-semibold text-white mb-4">Contact Info</h3>
                   <div className="space-y-3 text-sm">
@@ -81,7 +91,7 @@ function App() {
                   </div>
                 </div>
               </div>
-              
+
               <div className="border-t border-gov-neutral-700 mt-8 pt-8 text-sm text-center">
                 <p>&copy; {new Date().getFullYear()} Jawaharlal Nehru University. All rights reserved.</p>
                 <p className="mt-2">

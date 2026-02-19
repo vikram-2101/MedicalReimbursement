@@ -21,6 +21,7 @@ import {
     AuditLogRepository,
 } from "../types/database";
 import { SupabaseConnection } from "./providers/supabase";
+import bcrypt from "bcryptjs";
 // import { PostgreSQLConnection } from "./providers/postgresql";
 import { logger } from "../utils/logger";
 import { MockRetiredRequestRepository } from "./repositories/mock/RetiredRequestRepository";
@@ -287,6 +288,8 @@ export async function disconnectDatabase(): Promise<void> {
 
 // Mock repository implementations for development
 class MockMedicalApplicationRepository implements MedicalApplicationRepository {
+    private static applications: Map<string, MedicalApplication> = new Map();
+
     async create(
         data: CreateMedicalApplicationData
     ): Promise<MedicalApplication> {
@@ -295,19 +298,20 @@ class MockMedicalApplicationRepository implements MedicalApplicationRepository {
             id: `app-${Date.now()}`,
             submittedAt: new Date(),
             updatedAt: new Date(),
-        };
+        } as unknown as MedicalApplication; // Force cast for mock
+        MockMedicalApplicationRepository.applications.set(mockApp.id, mockApp);
         logger.debug("Mock application created:", mockApp.id);
         return mockApp;
     }
 
     async findById(id: string): Promise<MedicalApplication | null> {
         logger.debug("Mock findById called:", id);
-        return null;
+        return MockMedicalApplicationRepository.applications.get(id) || null;
     }
 
     async findAll(): Promise<MedicalApplication[]> {
         logger.debug("Mock findAll called");
-        return [];
+        return Array.from(MockMedicalApplicationRepository.applications.values());
     }
 
     async update(
@@ -315,35 +319,45 @@ class MockMedicalApplicationRepository implements MedicalApplicationRepository {
         data: Partial<UpdateMedicalApplicationData>
     ): Promise<MedicalApplication | null> {
         logger.debug("Mock update called:", id, data);
-        return null;
+        const app = MockMedicalApplicationRepository.applications.get(id);
+        if (!app) return null;
+        const updatedApp = { ...app, ...data, updatedAt: new Date() };
+        MockMedicalApplicationRepository.applications.set(id, updatedApp as MedicalApplication);
+        return updatedApp as MedicalApplication;
     }
 
     async delete(id: string): Promise<boolean> {
         logger.debug("Mock delete called:", id);
-        return true;
+        return MockMedicalApplicationRepository.applications.delete(id);
     }
 
     async count(): Promise<number> {
-        return 0;
+        return MockMedicalApplicationRepository.applications.size;
     }
 
     async findByEmployeeId(employeeId: string): Promise<MedicalApplication[]> {
         logger.debug("Mock findByEmployeeId called:", employeeId);
-        return [];
+        // This won't work perfectly unless we index or scan. Scan is fine for mock.
+        return Array.from(MockMedicalApplicationRepository.applications.values())
+            .filter((app: any) => app.employee?.facultyEmployeeId === employeeId);
+        // Note: mock data might not match structure perfectly, but good enough for now
     }
 
     async findByStatus(
         status: MedicalApplication["status"]
     ): Promise<MedicalApplication[]> {
         logger.debug("Mock findByStatus called:", status);
-        return [];
+        return Array.from(MockMedicalApplicationRepository.applications.values())
+            .filter(app => app.status === status);
     }
 
     async findByApplicationNumber(
         applicationNumber: string
     ): Promise<MedicalApplication | null> {
         logger.debug("Mock findByApplicationNumber called:", applicationNumber);
-        return null;
+        const found = Array.from(MockMedicalApplicationRepository.applications.values())
+            .find(app => app.applicationNumber === applicationNumber);
+        return found || null;
     }
 
     async updateStatus(
@@ -359,12 +373,24 @@ class MockMedicalApplicationRepository implements MedicalApplicationRepository {
             reviewerId,
             comments
         );
-        return null;
+        const app = MockMedicalApplicationRepository.applications.get(id);
+        if (!app) return null;
+
+        // Update status logic
+        const updatedApp = {
+            ...app,
+            status,
+            updatedAt: new Date(),
+            // In real app, we log history/reviews. Here simple update.
+        };
+        MockMedicalApplicationRepository.applications.set(id, updatedApp);
+        return updatedApp;
     }
 
     async getApplicationsForReview(): Promise<MedicalApplication[]> {
         logger.debug("Mock getApplicationsForReview called");
-        return [];
+        return Array.from(MockMedicalApplicationRepository.applications.values())
+            .filter(app => app.status === 'submitted' || app.status === 'under_review' || app.status === 'resubmitted');
     }
 
     async getApplicationStats(): Promise<{
@@ -375,14 +401,82 @@ class MockMedicalApplicationRepository implements MedicalApplicationRepository {
         completed: number;
     }> {
         logger.debug("Mock getApplicationStats called");
-        return { total: 0, pending: 0, approved: 0, rejected: 0, completed: 0 };
+        const apps = Array.from(MockMedicalApplicationRepository.applications.values());
+        return {
+            total: apps.length,
+            pending: apps.filter(a => a.status === 'submitted' || a.status === 'resubmitted').length,
+            approved: apps.filter(a => a.status === 'approved').length,
+            rejected: apps.filter(a => a.status === 'rejected').length,
+            completed: apps.filter(a => a.status === 'approved' || a.status === 'rejected').length
+        };
+    }
+    async updateFullApplication(
+        id: string,
+        data: CreateMedicalApplicationData
+    ): Promise<MedicalApplication> {
+        logger.debug("Mock updateFullApplication called:", id, data);
+        const app = MockMedicalApplicationRepository.applications.get(id);
+        if (!app) throw new Error("Application not found");
+
+        const updatedApp: MedicalApplication = {
+            ...app,
+            ...data,
+            id: id, // ensure ID persists
+            updatedAt: new Date(),
+            status: "under_review",
+        } as unknown as MedicalApplication;
+
+        MockMedicalApplicationRepository.applications.set(id, updatedApp);
+
+        // Handle expenses
+        if (data.expenses && data.expenses.length > 0) {
+            const expenseRepo = new MockExpenseItemRepository();
+            // Delete old
+            await expenseRepo.deleteByApplicationId(id);
+            // Create new
+            for (const exp of data.expenses) {
+                await expenseRepo.create({
+                    ...exp,
+                    applicationId: id,
+                });
+            }
+        }
+
+        return updatedApp;
     }
 }
 
 class MockUserRepository implements UserRepository {
-    private static users: Map<string, User> = new Map();
-    private static emailIndex: Map<string, string> = new Map(); // email -> userId
-    private static employeeIndex: Map<string, string> = new Map(); // employeeId -> userId
+    private static users: Map<string, User> = new Map([
+        ["admin-id", {
+            id: "admin-id",
+            name: "Admin User",
+            email: "admin@jnu.ac.in",
+            role: "admin",
+            isActive: true,
+            createdAt: new Date(),
+            updatedAt: new Date(),
+            password: bcrypt.hashSync("admin123", 10),
+        }],
+        ["emp-id", {
+            id: "emp-id",
+            name: "Employee One",
+            email: "emp1@jnu.ac.in",
+            role: "employee",
+            isActive: true,
+            createdAt: new Date(),
+            updatedAt: new Date(),
+            password: bcrypt.hashSync("emp123", 10),
+            employeeId: "EMP001"
+        }]
+    ]);
+    private static emailIndex: Map<string, string> = new Map([
+        ["admin@jnu.ac.in", "admin-id"],
+        ["emp1@jnu.ac.in", "emp-id"]
+    ]);
+    private static employeeIndex: Map<string, string> = new Map([
+        ["EMP001", "emp-id"]
+    ]);
 
     async create(data: CreateUserData): Promise<User> {
         const mockUser: User = {
@@ -452,6 +546,15 @@ class MockUserRepository implements UserRepository {
         return userId ? MockUserRepository.users.get(userId) || null : null;
     }
 
+    async findByEmailOrUserId(identifier: string): Promise<User | null> {
+        logger.debug("Mock findByEmailOrUserId called:", identifier);
+        // checking if identifier is email
+        if (identifier.includes("@")) {
+            return this.findByEmail(identifier);
+        }
+        return this.findById(identifier);
+    }
+
     async findByEmployeeId(employeeId: string): Promise<User | null> {
         logger.debug("Mock findByEmployeeId called:", employeeId);
         const userId = MockUserRepository.employeeIndex.get(employeeId);
@@ -493,34 +596,41 @@ class MockUserRepository implements UserRepository {
 }
 
 class MockExpenseItemRepository implements ExpenseItemRepository {
+    private static expenses: Map<string, ExpenseItem> = new Map();
+
     async create(data: CreateExpenseItemData): Promise<ExpenseItem> {
         const mockExpense: ExpenseItem = {
-            id: `expense-${Date.now()}`,
+            id: `expense-${Date.now()}-${Math.random()}`,
             createdAt: new Date(),
             updatedAt: new Date(),
             ...data,
         };
+        MockExpenseItemRepository.expenses.set(mockExpense.id, mockExpense);
         logger.debug("Mock expense created:", mockExpense.id);
         return mockExpense;
     }
 
     async findById(id: string): Promise<ExpenseItem | null> {
-        return null;
+        return MockExpenseItemRepository.expenses.get(id) || null;
     }
 
     async findAll(): Promise<ExpenseItem[]> {
-        return [];
+        return Array.from(MockExpenseItemRepository.expenses.values());
     }
 
     async update(
         id: string,
         data: Partial<UpdateExpenseItemData>
     ): Promise<ExpenseItem | null> {
-        return null;
+        const expense = MockExpenseItemRepository.expenses.get(id);
+        if (!expense) return null;
+        const updated = { ...expense, ...data, updatedAt: new Date() };
+        MockExpenseItemRepository.expenses.set(id, updated);
+        return updated;
     }
 
     async delete(id: string): Promise<boolean> {
-        return true;
+        return MockExpenseItemRepository.expenses.delete(id);
     }
 
     async count(): Promise<number> {
@@ -528,21 +638,37 @@ class MockExpenseItemRepository implements ExpenseItemRepository {
     }
 
     async findByApplicationId(applicationId: string): Promise<ExpenseItem[]> {
-        logger.debug("Mock findByApplicationId called:", applicationId);
-        return [];
+        return Array.from(MockExpenseItemRepository.expenses.values())
+            .filter(e => e.applicationId === applicationId);
+    }
+
+    async deleteByApplicationId(applicationId: string): Promise<void> {
+        const toDelete = Array.from(MockExpenseItemRepository.expenses.values())
+            .filter(e => e.applicationId === applicationId);
+        for (const e of toDelete) {
+            MockExpenseItemRepository.expenses.delete(e.id);
+        }
     }
 
     async getTotalAmountByApplication(
         applicationId: string
     ): Promise<{ claimed: number; passed: number }> {
         logger.debug("Mock getTotalAmountByApplication called:", applicationId);
-        return { claimed: 0, passed: 0 };
+        const expenses = Array.from(MockExpenseItemRepository.expenses.values())
+            .filter(e => e.applicationId === applicationId);
+        const claimed = expenses.reduce((sum, e) => sum + e.amountClaimed, 0);
+        const passed = expenses.reduce((sum, e) => sum + (e.amountPassed || 0), 0);
+        return { claimed, passed };
+    }
+
+    async updateApprovedAmount(id: string, approvedAmount: number): Promise<ExpenseItem | null> {
+        logger.debug("Mock updateApprovedAmount called:", id, approvedAmount);
+        return null;
     }
 }
 
 class MockApplicationDocumentRepository
-    implements ApplicationDocumentRepository
-{
+    implements ApplicationDocumentRepository {
     async create(
         data: CreateApplicationDocumentData
     ): Promise<ApplicationDocument> {

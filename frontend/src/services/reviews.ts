@@ -22,6 +22,7 @@ export interface ApplicationReview {
     internalRemarks?: string;
     rejectionReasons?: string[];
     clarificationNeeded?: string[];
+    expenseBreakdown?: { expenseId: string; approvedAmount: number }[];
     reviewStartedAt: string;
     reviewCompletedAt?: string;
     createdAt: string;
@@ -62,10 +63,10 @@ export interface DocumentReview {
     isLegible?: boolean;
     isComplete?: boolean;
     verificationStatus:
-        | "approved"
-        | "rejected"
-        | "needs_replacement"
-        | "needs_clarification";
+    | "approved"
+    | "rejected"
+    | "needs_replacement"
+    | "needs_clarification";
     issuesFound?: string[];
     verificationNotes?: string;
     replacementRequired: boolean;
@@ -92,10 +93,10 @@ export interface ExpenseValidation {
     validatedAmount?: number;
     adjustmentAmount?: number;
     validationStatus:
-        | "approved"
-        | "partially_approved"
-        | "rejected"
-        | "under_review";
+    | "approved"
+    | "partially_approved"
+    | "rejected"
+    | "under_review";
     isWithinPolicy?: boolean;
     isReceiptValid?: boolean;
     isAmountReasonable?: boolean;

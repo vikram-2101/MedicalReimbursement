@@ -8,6 +8,7 @@ const DeclarationStep: React.FC<StepProps> = ({
     validationErrors,
     onNext,
     onPrevious,
+    isEditMode = false,
 }) => {
     const handleInputChange = (
         field: keyof DeclarationData,
@@ -222,11 +223,10 @@ const DeclarationStep: React.FC<StepProps> = ({
                                         e.target.value
                                     )
                                 }
-                                className={`input-gov ${
-                                    validationErrors.signature
-                                        ? "border-red-500"
-                                        : ""
-                                }`}
+                                className={`input-gov ${validationErrors.signature
+                                    ? "border-red-500"
+                                    : ""
+                                    }`}
                                 placeholder="Type your full name as signature"
                                 aria-describedby={
                                     validationErrors.signature
@@ -331,11 +331,10 @@ const DeclarationStep: React.FC<StepProps> = ({
                                 onChange={(e) =>
                                     handleInputChange("date", e.target.value)
                                 }
-                                className={`input-gov ${
-                                    validationErrors.date
-                                        ? "border-red-500"
-                                        : ""
-                                }`}
+                                className={`input-gov ${validationErrors.date
+                                    ? "border-red-500"
+                                    : ""
+                                    }`}
                                 aria-describedby={
                                     validationErrors.date
                                         ? "date-error"
@@ -370,11 +369,10 @@ const DeclarationStep: React.FC<StepProps> = ({
                                 onChange={(e) =>
                                     handleInputChange("place", e.target.value)
                                 }
-                                className={`input-gov ${
-                                    validationErrors.place
-                                        ? "border-red-500"
-                                        : ""
-                                }`}
+                                className={`input-gov ${validationErrors.place
+                                    ? "border-red-500"
+                                    : ""
+                                    }`}
                                 placeholder="Enter place (e.g., New Delhi)"
                                 aria-describedby={
                                     validationErrors.place
@@ -423,7 +421,7 @@ const DeclarationStep: React.FC<StepProps> = ({
                             disabled={!formData.declaration.agreed}
                         >
                             <CheckCircle className="w-4 h-4 mr-2" />
-                            Submit Application
+                            {isEditMode ? "Update Application" : "Submit Application"}
                         </button>
                     </div>
                 </form>

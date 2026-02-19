@@ -8,12 +8,12 @@ export interface UploadedFile {
     mimeType: string;
     fileSize: number;
     documentType:
-        | "cghs_card"
-        | "prescription"
-        | "bill"
-        | "receipt"
-        | "medical_certificate"
-        | "other";
+    | "cghs_card"
+    | "prescription"
+    | "bill"
+    | "receipt"
+    | "medical_certificate"
+    | "other";
     uploadedAt: string;
     uploadedBy: string;
 }
@@ -112,7 +112,7 @@ class FileService {
         try {
             const token = localStorage.getItem("authToken");
             const baseURL =
-                import.meta.env.VITE_API_URL || "http://localhost:3003/api";
+                import.meta.env.VITE_API_URL || "http://localhost:3005/api";
 
             const response = await fetch(`${baseURL}/files/${fileId}`, {
                 headers: {

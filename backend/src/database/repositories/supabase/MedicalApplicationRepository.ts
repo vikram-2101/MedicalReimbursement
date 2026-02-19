@@ -9,9 +9,8 @@ import { logger } from "../../../utils/logger";
 import { v4 as uuidv4 } from "uuid";
 
 export class SupabaseMedicalApplicationRepository
-    implements MedicalApplicationRepository
-{
-    constructor(private db: SupabaseConnection) {}
+    implements MedicalApplicationRepository {
+    constructor(private db: SupabaseConnection) { }
 
     async create(
         data: CreateMedicalApplicationData
@@ -44,7 +43,7 @@ export class SupabaseMedicalApplicationRepository
             health_insurance: data.healthInsurance,
             insurance_amount: data.insuranceAmount,
             total_amount_claimed: data.totalAmountClaimed || 0,
-            total_amount_passed: data.totalAmountPassed || 0,
+            // total_amount_approved: data.totalAmountPassed || 0, // Removed to fix schema cache error (column might be missing or defaulted)
             bank_name: data.bankName,
             branch_address: data.branchAddress,
             account_number: data.accountNumber,
@@ -130,14 +129,14 @@ export class SupabaseMedicalApplicationRepository
         id: string,
         data: Partial<UpdateMedicalApplicationData>
     ): Promise<MedicalApplication | null> {
-        const client = this.db.getClient();
+        const client = this.db.getServiceClient();
 
         const updateData: any = {};
 
         // Map update data to database columns
         if (data.status) updateData.status = data.status;
         if (data.totalAmountPassed !== undefined)
-            updateData.total_amount_passed = data.totalAmountPassed;
+            updateData.approved_amount = data.totalAmountPassed;
 
         const { data: result, error } = await client
             .from("medical_applications")
@@ -233,7 +232,8 @@ export class SupabaseMedicalApplicationRepository
         reviewerId?: string,
         comments?: string
     ): Promise<MedicalApplication | null> {
-        const client = this.db.getClient();
+        // Use service client to bypass RLS for admin operations
+        const client = this.db.getServiceClient();
 
         const updateData: any = {
             status,
@@ -246,15 +246,16 @@ export class SupabaseMedicalApplicationRepository
         }
 
         if (comments) {
-            updateData.review_comments = comments;
+            updateData.admin_remarks = comments;
         }
+
+        logger.info(`Attempting to update application ${id} with status: ${status}`, { updateData });
 
         const { data: result, error } = await client
             .from("medical_applications")
             .update(updateData)
             .eq("id", id)
-            .select("*")
-            .single();
+            .select("*");
 
         if (error) {
             logger.error("Failed to update application status:", error);
@@ -263,7 +264,17 @@ export class SupabaseMedicalApplicationRepository
             );
         }
 
-        return this.mapFromDatabase(result);
+        if (!result || result.length === 0) {
+            logger.error(`No application found with ID: ${id}`);
+            throw new Error(`Application not found with ID: ${id}`);
+        }
+
+        if (result.length > 1) {
+            logger.warn(`Multiple applications found with ID: ${id}. This should not happen.`);
+        }
+
+        logger.info(`Successfully updated application ${id} to status: ${status}`);
+        return this.mapFromDatabase(result[0]);
     }
 
     async getApplicationsForReview(): Promise<MedicalApplication[]> {
@@ -315,7 +326,7 @@ export class SupabaseMedicalApplicationRepository
             emergencyTreatment: data.emergency_treatment,
             healthInsurance: data.health_insurance,
             totalAmountClaimed: parseFloat(data.total_amount_claimed) || 0,
-            totalAmountPassed: parseFloat(data.total_amount_passed) || 0,
+            totalAmountPassed: parseFloat(data.approved_amount) || 0,
             bankName: data.bank_name,
             branchAddress: data.branch_address,
             accountNumber: data.account_number,
@@ -354,8 +365,8 @@ export class SupabaseMedicalApplicationRepository
             result.reviewedAt = new Date(data.reviewed_at);
         }
 
-        if (data.review_comments) {
-            result.reviewComments = data.review_comments;
+        if (data.admin_remarks) {
+            result.reviewComments = data.admin_remarks;
         }
 
         if (data.processed_by) {
@@ -367,5 +378,109 @@ export class SupabaseMedicalApplicationRepository
         }
 
         return result;
+    }
+
+    async updateFullApplication(
+        id: string,
+        data: CreateMedicalApplicationData
+    ): Promise<MedicalApplication> {
+        // Use service client if available to bypass RLS for updates
+        // This is necessary because applicants are anonymous and cannot update their own records via RLS
+        let client;
+        try {
+            client = this.db.getServiceClient();
+        } catch (e) {
+            client = this.db.getClient();
+            logger.warn("Service client not available, falling back to authenticated client for updateFullApplication");
+        }
+
+        // 1. Update main application details
+        const applicationData = {
+            status: "pending", // Reset status to pending so it appears in review queue
+            employee_name: data.employeeName,
+            employee_id: data.employeeId,
+            designation: data.designation,
+            department: data.department,
+            cghs_card_number: data.cghsCardNumber,
+            cghs_dispensary: data.cghsDispensary,
+            card_validity: data.cardValidity,
+            ward_entitlement: data.wardEntitlement,
+            patient_name: data.patientName,
+            patient_cghs_card: data.patientCghsCard,
+            relationship_with_employee: data.relationshipWithEmployee,
+            hospital_name: data.hospitalName,
+            hospital_address: data.hospitalAddress,
+            treatment_type: data.treatmentType,
+            clothes_provided: data.clothesProvided,
+            prior_permission: data.priorPermission,
+            permission_details: data.permissionDetails,
+            emergency_treatment: data.emergencyTreatment,
+            emergency_details: data.emergencyDetails,
+            health_insurance: data.healthInsurance,
+            insurance_amount: data.insuranceAmount,
+            total_amount_claimed: data.totalAmountClaimed || 0,
+            bank_name: data.bankName,
+            branch_address: data.branchAddress,
+            account_number: data.accountNumber,
+            ifsc_code: data.ifscCode,
+            enclosures_count: data.enclosuresCount || 0,
+            photocopy_cghs_card: data.photocopyCGHSCard,
+            photocopies_original_prescriptions:
+                data.photocopiesOriginalPrescriptions,
+            original_bills: data.originalBills,
+            signature: data.signature,
+            declaration_place: data.declarationPlace,
+            declaration_date: data.declarationDate,
+            mobile_number: data.mobileNumber,
+            email: data.email,
+            updated_at: new Date().toISOString(),
+        };
+
+        const { error: appError } = await client
+            .from("medical_applications")
+            .update(applicationData)
+            .eq("id", id);
+
+        if (appError) {
+            logger.error("Failed to update medical application:", appError);
+            throw new Error(`Failed to update application: ${appError.message}`);
+        }
+
+        // 2. Update Expenses (Delete existing and re-create)
+        // This is a simplified approach; ideally we'd upsert, but re-creating ensures clean state
+        if (data.expenses && data.expenses.length > 0) {
+            // Delete old expenses
+            const { error: deleteError } = await client
+                .from("expense_items")
+                .delete()
+                .eq("application_id", id);
+
+            if (deleteError) {
+                logger.error("Failed to delete old expenses:", deleteError);
+                throw new Error(`Failed to update expenses: ${deleteError.message}`);
+            }
+
+            // Insert new expenses
+            const expensesData = data.expenses.map((exp) => ({
+                id: uuidv4(),
+                application_id: id,
+                bill_number: exp.billNumber,
+                bill_date: exp.billDate,
+                description: exp.description,
+                amount_claimed: exp.amountClaimed,
+                amount_approved: 0, // Reset approved amount on edit
+            }));
+
+            const { error: expenseError } = await client
+                .from("expense_items")
+                .insert(expensesData);
+
+            if (expenseError) {
+                logger.error("Failed to insert new expenses:", expenseError);
+                throw new Error(`Failed to update expenses: ${expenseError.message}`);
+            }
+        }
+
+        return this.findById(id) as Promise<MedicalApplication>;
     }
 }

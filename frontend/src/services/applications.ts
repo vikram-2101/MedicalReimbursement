@@ -9,27 +9,39 @@ export interface ApplicationSubmissionResponse {
     submittedAt: string;
 }
 
-export interface Application {
+export interface ExpenseItem {
+    id: string;
+    applicationId: string;
+    billNumber: string;
+    billDate: string;
+    description: string;
+    amountClaimed: number;
+    amountPassed: number;
+}
+
+export interface ApplicationDocument {
+    id: string;
+    fileName: string;
+    documentType: string;
+    filePath: string;
+}
+
+export interface ApplicationBackendData { // Renamed from ApplicationDetails to avoid confusion, or keep it but change structure
+    // This interface reflects what is in the "application" key of the response
     id: string;
     applicationNumber: string;
-    status: "pending" | "under_review" | "approved" | "rejected" | "completed";
+    status: "pending" | "under_review" | "approved" | "rejected" | "completed" | "needs_clarification";
     submittedAt: string;
     updatedAt: string;
     employeeName: string;
     employeeId: string;
-    patientName: string;
-    totalAmountClaimed: number;
-    totalAmountPassed: number;
-}
-
-export interface ApplicationDetails extends Application {
-    // Full application details matching the database schema
     designation: string;
     department: string;
     cghsCardNumber: string;
     cghsDispensary: string;
     cardValidity: string;
     wardEntitlement: string;
+    patientName: string;
     patientCghsCard: string;
     relationshipWithEmployee: string;
     hospitalName: string;
@@ -41,7 +53,9 @@ export interface ApplicationDetails extends Application {
     emergencyTreatment: boolean;
     emergencyDetails?: string;
     healthInsurance: boolean;
-    insuranceAmount?: string;
+    insuranceAmount?: string; // Number in DB but string in Form? DB says number usually. Let's assume number or string and handle.
+    totalAmountClaimed: number;
+    totalAmountPassed: number;
     bankName: string;
     branchAddress: string;
     accountNumber: string;
@@ -59,15 +73,22 @@ export interface ApplicationDetails extends Application {
     reviewComments?: string;
 }
 
+export type ApplicationDetails = ApplicationBackendData;
+export type Application = ApplicationBackendData;
+
+export interface ApplicationFullDetails {
+    application: ApplicationBackendData;
+    expenses: ExpenseItem[];
+    documents: ApplicationDocument[];
+}
+
+
 class ApplicationService {
     /**
-     * Submit a new medical reimbursement application
+     * Transform frontend FormData to backend format
      */
-    async submitApplication(
-        formData: FormData
-    ): Promise<ApplicationSubmissionResponse> {
-        // Transform frontend FormData to backend format
-        const applicationData = {
+    private transformToBackendData(formData: FormData) {
+        return {
             // Employee details
             employeeName: formData.employee.facultyEmployeeName,
             employeeId: formData.declaration.facultyEmployeeId,
@@ -93,7 +114,9 @@ class ApplicationService {
             emergencyTreatment: formData.treatment.emergencyTreatment,
             emergencyDetails: formData.treatment.emergencyDetails,
             healthInsurance: formData.treatment.healthInsurance,
-            insuranceAmount: formData.treatment.insuranceAmount,
+            insuranceAmount: formData.treatment.insuranceAmount
+                ? parseFloat(formData.treatment.insuranceAmount.toString())
+                : undefined,
 
             // Financial details - calculated from expenses
             totalAmountClaimed: formData.expenses.reduce(
@@ -129,6 +152,15 @@ class ApplicationService {
             // Expenses
             expenses: formData.expenses,
         };
+    }
+
+    /**
+     * Submit a new medical reimbursement application
+     */
+    async submitApplication(
+        formData: FormData
+    ): Promise<ApplicationSubmissionResponse> {
+        const applicationData = this.transformToBackendData(formData);
 
         const response = await apiService.post<ApplicationSubmissionResponse>(
             "/applications",
@@ -137,6 +169,59 @@ class ApplicationService {
 
         if (!response.success || !response.data) {
             throw new Error(response.message || "Failed to submit application");
+        }
+
+        // Upload documents if present
+        if (
+            formData.documents.uploadedFiles &&
+            formData.documents.uploadedFiles.length > 0
+        ) {
+            try {
+                await this.uploadDocuments(
+                    response.data.applicationId,
+                    formData.documents.uploadedFiles
+                );
+            } catch (fileError) {
+                console.error("Failed to upload documents:", fileError);
+                // We don't throw here to avoid failing the whole submission if just files fail
+                // But we should probably warn the user. For now, the application is created.
+            }
+        }
+
+        return response.data;
+    }
+
+    /**
+     * Update an existing medical reimbursement application
+     */
+    async updateApplication(
+        id: string,
+        formData: FormData
+    ): Promise<ApplicationSubmissionResponse> {
+        const applicationData = this.transformToBackendData(formData);
+
+        const response = await apiService.put<ApplicationSubmissionResponse>(
+            `/applications/${id}`,
+            applicationData
+        );
+
+        if (!response.success || !response.data) {
+            throw new Error(response.message || "Failed to update application");
+        }
+
+        // Upload new documents if present
+        if (
+            formData.documents.uploadedFiles &&
+            formData.documents.uploadedFiles.length > 0
+        ) {
+            try {
+                await this.uploadDocuments(
+                    id, // Use the ID passed to the function
+                    formData.documents.uploadedFiles
+                );
+            } catch (fileError) {
+                console.error("Failed to upload documents:", fileError);
+            }
         }
 
         return response.data;
@@ -158,8 +243,8 @@ class ApplicationService {
     /**
      * Get application details by ID
      */
-    async getApplication(id: string): Promise<ApplicationDetails> {
-        const response = await apiService.get<ApplicationDetails>(
+    async getApplication(id: string): Promise<ApplicationFullDetails> {
+        const response = await apiService.get<ApplicationFullDetails>(
             `/applications/${id}`
         );
 

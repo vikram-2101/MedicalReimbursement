@@ -33,6 +33,7 @@ export interface DatabaseConnection {
     getAuditLogRepository(): AuditLogRepository;
     getRetiredRequestRepository(): RetiredRequestRepository;
     getClient(): any; // Expose underlying client for direct access when needed
+}
 
 export interface DatabaseRepository<T, CreateData, UpdateData> {
     create(data: CreateData): Promise<T>;
@@ -47,7 +48,7 @@ export interface DatabaseRepository<T, CreateData, UpdateData> {
 export interface MedicalApplication {
     id: string;
     applicationNumber: string;
-    status: "pending" | "under_review" | "approved" | "rejected" | "completed";
+    status: "pending" | "under_review" | "approved" | "rejected" | "completed" | "needs_clarification";
     submittedAt: Date;
     updatedAt: Date;
 
@@ -178,7 +179,9 @@ export interface CreateMedicalApplicationData
         | "reviewComments"
         | "processedBy"
         | "processedAt"
-    > { }
+    > {
+    expenses?: CreateExpenseItemData[];
+}
 
 export interface CreateExpenseItemData
     extends Omit<ExpenseItem, "id" | "createdAt" | "updatedAt"> { }
@@ -225,6 +228,10 @@ export interface MedicalApplicationRepository
         reviewerId?: string,
         comments?: string
     ): Promise<MedicalApplication | null>;
+    updateFullApplication(
+        id: string,
+        data: CreateMedicalApplicationData
+    ): Promise<MedicalApplication>;
     getApplicationsForReview(): Promise<MedicalApplication[]>;
     getApplicationStats(): Promise<{
         total: number;
@@ -245,6 +252,7 @@ export interface ExpenseItemRepository
     getTotalAmountByApplication(
         applicationId: string
     ): Promise<{ claimed: number; passed: number }>;
+    updateApprovedAmount(id: string, approvedAmount: number): Promise<ExpenseItem | null>;
 }
 
 export interface ApplicationDocumentRepository

@@ -136,6 +136,12 @@ router.patch(
     requireRole(["admin", "super_admin"]),
     asyncHandler(async (req: Request, res: Response) => {
         const { id } = req.params;
+
+        if (!id) {
+            res.status(400).json({ success: false, message: "Request ID is required" });
+            return;
+        }
+
         const db = await getDatabase();
         const retiredRepo = db.getRetiredRequestRepository();
 
@@ -157,7 +163,9 @@ router.patch(
 
         // UserID: name + two-three numeric character + _jnu
         // Example: vikram123_jnu
-        const firstName = request.name.trim().split(/\s+/)[0].toLowerCase();
+        const nameToUse = request && request.name ? request.name : "";
+        const parts = nameToUse.trim().split(/\s+/);
+        const firstName = (parts[0] || "").toLowerCase();
         const randomNum = Math.floor(Math.random() * 900) + 100; // 100-999
         const userId = `${firstName}${randomNum}_jnu`;
 

@@ -14,7 +14,7 @@ import { logger } from "../../utils/logger";
 export class PostgreSQLConnection implements DatabaseConnection {
     private connected = false;
 
-    constructor(private config: DatabaseConfig) {}
+    constructor(private config: DatabaseConfig) { }
 
     async connect(): Promise<void> {
         try {
@@ -96,5 +96,13 @@ export class PostgreSQLConnection implements DatabaseConnection {
         throw new Error(
             "Transaction support not yet implemented for PostgreSQL"
         );
+    }
+
+    getRetiredRequestRepository(): any {
+        throw new Error("RetiredRequestRepository not yet implemented for PostgreSQL");
+    }
+
+    getClient(): any {
+        throw new Error("Client access not yet implemented for PostgreSQL");
     }
 }

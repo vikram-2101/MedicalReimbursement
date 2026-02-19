@@ -85,6 +85,7 @@ export interface StepProps {
     onPrevious: () => void;
     isFirstStep: boolean;
     isLastStep: boolean;
+    isEditMode?: boolean;
 }
 
 export const initialFormData: FormData = {

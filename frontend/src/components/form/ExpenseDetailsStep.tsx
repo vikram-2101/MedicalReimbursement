@@ -140,6 +140,8 @@ const ExpenseDetailsStep: React.FC<StepProps> = ({
                                                     <div className="col-span-2">
                                                         <input
                                                             type="text"
+                                                            id={`expense_${index}_billNumber`}
+                                                            name={`expense_${index}_billNumber`}
                                                             value={
                                                                 expense.billNumber
                                                             }
@@ -151,31 +153,32 @@ const ExpenseDetailsStep: React.FC<StepProps> = ({
                                                                         .value
                                                                 )
                                                             }
-                                                            className={`input-gov text-sm ${
-                                                                validationErrors[
-                                                                    `expense_${index}_billNumber`
-                                                                ]
-                                                                    ? "border-red-500"
-                                                                    : ""
-                                                            }`}
+                                                            className={`input-gov text-sm ${validationErrors[
+                                                                `expense_${index}_billNumber`
+                                                            ]
+                                                                ? "border-red-500"
+                                                                : ""
+                                                                }`}
                                                             placeholder="Bill number"
                                                         />
                                                         {validationErrors[
                                                             `expense_${index}_billNumber`
                                                         ] && (
-                                                            <p className="text-red-600 text-xs mt-1">
-                                                                {
-                                                                    validationErrors[
+                                                                <p className="text-red-600 text-xs mt-1">
+                                                                    {
+                                                                        validationErrors[
                                                                         `expense_${index}_billNumber`
-                                                                    ]
-                                                                }
-                                                            </p>
-                                                        )}
+                                                                        ]
+                                                                    }
+                                                                </p>
+                                                            )}
                                                     </div>
 
                                                     <div className="col-span-2">
                                                         <input
                                                             type="date"
+                                                            id={`expense_${index}_billDate`}
+                                                            name={`expense_${index}_billDate`}
                                                             value={
                                                                 expense.billDate
                                                             }
@@ -187,30 +190,31 @@ const ExpenseDetailsStep: React.FC<StepProps> = ({
                                                                         .value
                                                                 )
                                                             }
-                                                            className={`input-gov text-sm ${
-                                                                validationErrors[
-                                                                    `expense_${index}_billDate`
-                                                                ]
-                                                                    ? "border-red-500"
-                                                                    : ""
-                                                            }`}
+                                                            className={`input-gov text-sm ${validationErrors[
+                                                                `expense_${index}_billDate`
+                                                            ]
+                                                                ? "border-red-500"
+                                                                : ""
+                                                                }`}
                                                         />
                                                         {validationErrors[
                                                             `expense_${index}_billDate`
                                                         ] && (
-                                                            <p className="text-red-600 text-xs mt-1">
-                                                                {
-                                                                    validationErrors[
+                                                                <p className="text-red-600 text-xs mt-1">
+                                                                    {
+                                                                        validationErrors[
                                                                         `expense_${index}_billDate`
-                                                                    ]
-                                                                }
-                                                            </p>
-                                                        )}
+                                                                        ]
+                                                                    }
+                                                                </p>
+                                                            )}
                                                     </div>
 
                                                     <div className="col-span-3">
                                                         <input
                                                             type="text"
+                                                            id={`expense_${index}_description`}
+                                                            name={`expense_${index}_description`}
                                                             value={
                                                                 expense.description
                                                             }
@@ -222,31 +226,32 @@ const ExpenseDetailsStep: React.FC<StepProps> = ({
                                                                         .value
                                                                 )
                                                             }
-                                                            className={`input-gov text-sm ${
-                                                                validationErrors[
-                                                                    `expense_${index}_description`
-                                                                ]
-                                                                    ? "border-red-500"
-                                                                    : ""
-                                                            }`}
+                                                            className={`input-gov text-sm ${validationErrors[
+                                                                `expense_${index}_description`
+                                                            ]
+                                                                ? "border-red-500"
+                                                                : ""
+                                                                }`}
                                                             placeholder="Description of treatment/service"
                                                         />
                                                         {validationErrors[
                                                             `expense_${index}_description`
                                                         ] && (
-                                                            <p className="text-red-600 text-xs mt-1">
-                                                                {
-                                                                    validationErrors[
+                                                                <p className="text-red-600 text-xs mt-1">
+                                                                    {
+                                                                        validationErrors[
                                                                         `expense_${index}_description`
-                                                                    ]
-                                                                }
-                                                            </p>
-                                                        )}
+                                                                        ]
+                                                                    }
+                                                                </p>
+                                                            )}
                                                     </div>
 
                                                     <div className="col-span-2">
                                                         <input
                                                             type="number"
+                                                            id={`expense_${index}_amountClaimed`}
+                                                            name={`expense_${index}_amountClaimed`}
                                                             step="0.01"
                                                             min="0"
                                                             value={
@@ -263,26 +268,25 @@ const ExpenseDetailsStep: React.FC<StepProps> = ({
                                                                     ) || 0
                                                                 )
                                                             }
-                                                            className={`input-gov text-sm ${
-                                                                validationErrors[
-                                                                    `expense_${index}_amountClaimed`
-                                                                ]
-                                                                    ? "border-red-500"
-                                                                    : ""
-                                                            }`}
+                                                            className={`input-gov text-sm ${validationErrors[
+                                                                `expense_${index}_amountClaimed`
+                                                            ]
+                                                                ? "border-red-500"
+                                                                : ""
+                                                                }`}
                                                             placeholder="0.00"
                                                         />
                                                         {validationErrors[
                                                             `expense_${index}_amountClaimed`
                                                         ] && (
-                                                            <p className="text-red-600 text-xs mt-1">
-                                                                {
-                                                                    validationErrors[
+                                                                <p className="text-red-600 text-xs mt-1">
+                                                                    {
+                                                                        validationErrors[
                                                                         `expense_${index}_amountClaimed`
-                                                                    ]
-                                                                }
-                                                            </p>
-                                                        )}
+                                                                        ]
+                                                                    }
+                                                                </p>
+                                                            )}
                                                     </div>
 
                                                     <div className="col-span-1">
@@ -462,7 +466,6 @@ const ExpenseDetailsStep: React.FC<StepProps> = ({
                         <button
                             type="submit"
                             className="btn-gov-primary"
-                            disabled={formData.expenses.length === 0}
                         >
                             Next: Document Upload
                         </button>

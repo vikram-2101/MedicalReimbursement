@@ -7,7 +7,7 @@ CREATE EXTENSION IF NOT EXISTS "uuid-ossp";
 CREATE EXTENSION IF NOT EXISTS "pgcrypto";
 
 -- Create custom types
-CREATE TYPE application_status AS ENUM ('pending', 'under_review', 'approved', 'rejected', 'completed');
+CREATE TYPE application_status AS ENUM ('pending', 'under_review', 'approved', 'rejected', 'completed', 'needs_clarification');
 CREATE TYPE treatment_type AS ENUM ('opd', 'inpatient', 'emergency');
 CREATE TYPE admin_role AS ENUM ('admin', 'super_admin', 'medical_officer');
 CREATE TYPE document_type AS ENUM ('cghs_card', 'prescription', 'bill', 'receipt', 'medical_certificate', 'other');
@@ -67,7 +67,7 @@ CREATE TABLE medical_applications (
     
     -- Financial details
     total_amount_claimed DECIMAL(10,2) DEFAULT 0,
-    total_amount_passed DECIMAL(10,2) DEFAULT 0,
+    total_amount_approved DECIMAL(10,2) DEFAULT 0,
     
     -- Bank details
     bank_name VARCHAR(255) NOT NULL,
@@ -105,7 +105,7 @@ CREATE TABLE expense_items (
     bill_date DATE NOT NULL,
     description TEXT NOT NULL,
     amount_claimed DECIMAL(10,2) NOT NULL,
-    amount_passed DECIMAL(10,2) DEFAULT 0,
+    amount_approved DECIMAL(10,2) DEFAULT 0,
     created_at TIMESTAMP WITH TIME ZONE DEFAULT NOW(),
     updated_at TIMESTAMP WITH TIME ZONE DEFAULT NOW()
 );
@@ -215,7 +215,7 @@ BEGIN
     -- Calculate totals for the application
     SELECT 
         COALESCE(SUM(amount_claimed), 0),
-        COALESCE(SUM(amount_passed), 0)
+        COALESCE(SUM(amount_approved), 0)
     INTO total_claimed, total_passed
     FROM expense_items
     WHERE application_id = COALESCE(NEW.application_id, OLD.application_id);
@@ -224,7 +224,7 @@ BEGIN
     UPDATE medical_applications
     SET 
         total_amount_claimed = total_claimed,
-        total_amount_passed = total_passed,
+        total_amount_approved = total_passed,
         updated_at = NOW()
     WHERE id = COALESCE(NEW.application_id, OLD.application_id);
     

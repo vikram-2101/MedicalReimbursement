@@ -1,0 +1,25 @@
+﻿src/database/repositories/supabase/UserRepository.ts(172,16): error TS2322: Type 'any[] | null' is not assignable to type 'any[]'.
+  Type 'null' is not assignable to type 'any[]'.
+src/database/repositories/supabase/UserRepository.ts(177,16): error TS2322: Type 'any[] | null' is not assignable to type 'any[]'.
+  Type 'null' is not assignable to type 'any[]'.
+src/routes/applications.ts(56,60): error TS2345: Argument of type 'string | undefined' is not assignable to parameter of type 'string'.
+  Type 'undefined' is not assignable to type 'string'.
+src/routes/applications.ts(79,76): error TS2345: Argument of type 'string | undefined' is not assignable to parameter of type 'string'.
+  Type 'undefined' is not assignable to type 'string'.
+src/routes/applications.ts(85,17): error TS2322: Type 'string | undefined' is not assignable to type 'string'.
+  Type 'undefined' is not assignable to type 'string'.
+src/routes/applications.ts(465,5): error TS2304: Cannot find name 'authenticateToken'.
+src/routes/applications.ts(654,5): error TS2304: Cannot find name 'authenticateToken'.
+src/routes/applications.ts(772,5): error TS2304: Cannot find name 'authenticateToken'.
+src/routes/applications.ts(891,5): error TS2304: Cannot find name 'authenticateToken'.
+src/routes/retired.ts(142,52): error TS2345: Argument of type 'string | undefined' is not assignable to parameter of type 'string'.
+  Type 'undefined' is not assignable to type 'string'.
+src/routes/retired.ts(160,27): error TS2532: Object is possibly 'undefined'.
+src/routes/retired.ts(228,34): error TS2345: Argument of type 'string | undefined' is not assignable to parameter of type 'string'.
+  Type 'undefined' is not assignable to type 'string'.
+src/routes/reviews.ts(155,52): error TS2345: Argument of type 'string | undefined' is not assignable to parameter of type 'string'.
+  Type 'undefined' is not assignable to type 'string'.
+src/routes/reviews.ts(174,54): error TS2345: Argument of type 'string | undefined' is not assignable to parameter of type 'string'.
+  Type 'undefined' is not assignable to type 'string'.
+src/routes/reviews.ts(182,68): error TS2345: Argument of type 'string | undefined' is not assignable to parameter of type 'string'.
+  Type 'undefined' is not assignable to type 'string'.

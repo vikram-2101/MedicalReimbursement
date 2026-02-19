@@ -16,6 +16,8 @@ import CommentThread from "./CommentThread";
 import { reviewService } from "../../services/reviews";
 import { useAuth } from "../../contexts/AuthContext";
 
+import toast from "react-hot-toast";
+
 interface ComprehensiveReviewModalProps {
     application: any;
     isOpen: boolean;
@@ -42,6 +44,9 @@ const ComprehensiveReviewModal: React.FC<ComprehensiveReviewModalProps> = ({
     const [documentReviews, setDocumentReviews] = useState<Record<string, any>>(
         {}
     );
+    const [showConfirmModal, setShowConfirmModal] = useState(false);
+    const [pendingDecision, setPendingDecision] = useState<"approved" | "rejected" | "needs_clarification" | null>(null);
+    const [reviewNotes, setReviewNotes] = useState(""); // State for clarification/rejection notes
 
     useEffect(() => {
         if (isOpen && application) {
@@ -147,7 +152,7 @@ const ComprehensiveReviewModal: React.FC<ComprehensiveReviewModalProps> = ({
             console.error("Error submitting eligibility check:", error);
             setError(
                 error.message ||
-                    "Failed to submit eligibility check. Please try again."
+                "Failed to submit eligibility check. Please try again."
             );
         } finally {
             setLoading(false);
@@ -226,54 +231,54 @@ const ComprehensiveReviewModal: React.FC<ComprehensiveReviewModalProps> = ({
         }
     };
 
-    const handleFinalDecision = async (
+    const handleFinalDecision = (
         decision: "approved" | "rejected" | "needs_clarification"
     ) => {
-        if (!user) {
-            setError("You must be logged in to make a final decision");
-            return;
-        }
+        setPendingDecision(decision);
+        setReviewNotes(""); // Reset notes
+        setShowConfirmModal(true);
+    };
 
-        if (
-            !confirm(
-                `Are you sure you want to ${decision.replace(
-                    "_",
-                    " "
-                )} this application?`
-            )
-        ) {
+    const confirmFinalDecision = async () => {
+        if (!user || !pendingDecision) {
+            toast.error("You must be logged in to make a final decision");
             return;
         }
 
         try {
             setLoading(true);
-            setError(null);
+            setShowConfirmModal(false);
 
             await reviewService.createReview(application.id, {
                 reviewStage: "final",
-                decision: decision,
-                reviewNotes: `Final decision by ${user.name}: ${decision}`,
+                decision: pendingDecision,
+                reviewNotes: reviewNotes || `Final decision by ${user.name}: ${pendingDecision}`, // Use specific notes if available
                 eligibilityVerified: true,
                 documentsVerified: true,
                 medicalValidityChecked: true,
                 expensesValidated: true,
             });
 
-            setSuccess(
-                `Application ${decision.replace("_", " ")} successfully!`
-            );
+            const decisionText = pendingDecision.replace("_", " ");
+            toast.success(`Application ${decisionText} successfully!`, {
+                duration: 3000,
+                icon: pendingDecision === "approved" ? "✅" : pendingDecision === "rejected" ? "❌" : "⚠️",
+            });
+
+            // Call onReviewComplete to refresh the dashboard
             onReviewComplete();
 
             setTimeout(() => {
                 onClose();
-            }, 2000);
+            }, 1500);
         } catch (error: any) {
             console.error("Error submitting final decision:", error);
-            setError(
-                error.message || "Failed to submit decision. Please try again."
-            );
+            toast.error(error.message || "Failed to submit decision. Please try again.", {
+                duration: 4000,
+            });
         } finally {
             setLoading(false);
+            setPendingDecision(null);
         }
     };
 
@@ -404,11 +409,10 @@ const ComprehensiveReviewModal: React.FC<ComprehensiveReviewModalProps> = ({
                             <button
                                 key={tab.id}
                                 onClick={() => setActiveTab(tab.id)}
-                                className={`flex items-center space-x-2 px-4 py-3 border-b-2 font-medium text-sm transition-colors relative ${
-                                    activeTab === tab.id
-                                        ? "border-blue-600 text-blue-600"
-                                        : "border-transparent text-gray-600 hover:text-gray-900 hover:border-gray-300"
-                                }`}
+                                className={`flex items-center space-x-2 px-4 py-3 border-b-2 font-medium text-sm transition-colors relative ${activeTab === tab.id
+                                    ? "border-blue-600 text-blue-600"
+                                    : "border-transparent text-gray-600 hover:text-gray-900 hover:border-gray-300"
+                                    }`}
                             >
                                 <Icon className="w-4 h-4" />
                                 <span>{tab.label}</span>
@@ -557,6 +561,68 @@ const ComprehensiveReviewModal: React.FC<ComprehensiveReviewModalProps> = ({
                     </div>
                 </div>
             </div>
+
+            {/* Confirmation Modal */}
+            {showConfirmModal && (
+                <div className="fixed inset-0 bg-black bg-opacity-50 z-50 flex items-center justify-center">
+                    <div className="bg-white rounded-lg shadow-xl max-w-md w-full mx-4 p-6">
+                        <h3 className="text-lg font-semibold text-gray-900 mb-4">
+                            Confirm Decision
+                        </h3>
+                        <p className="text-gray-600 mb-4">
+                            Are you sure you want to{" "}
+                            <span className="font-semibold">
+                                {pendingDecision?.replace("_", " ")}
+                            </span>{" "}
+                            this application?
+                        </p>
+
+                        {/* Add Textarea for Clarification Notes */}
+                        {pendingDecision === "needs_clarification" && (
+                            <div className="mb-4">
+                                <label className="block text-sm font-medium text-gray-700 mb-1">
+                                    Clarification Instructions
+                                </label>
+                                <textarea
+                                    className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
+                                    rows={4}
+                                    placeholder="Please specify what needs to be corrected..."
+                                    value={reviewNotes}
+                                    onChange={(e) => setReviewNotes(e.target.value)}
+                                ></textarea>
+                                <p className="text-xs text-gray-500 mt-1">
+                                    These instructions will be shown to the applicant.
+                                </p>
+                            </div>
+                        )}
+
+                        <div className="flex space-x-3 justify-end">
+                            <button
+                                onClick={() => {
+                                    setShowConfirmModal(false);
+                                    setPendingDecision(null);
+                                }}
+                                disabled={loading}
+                                className="px-4 py-2 border border-gray-300 rounded-md text-gray-700 hover:bg-gray-50 disabled:opacity-50"
+                            >
+                                Cancel
+                            </button>
+                            <button
+                                onClick={confirmFinalDecision}
+                                disabled={loading}
+                                className={`px-4 py-2 rounded-md text-white disabled:opacity-50 ${pendingDecision === "approved"
+                                    ? "bg-green-600 hover:bg-green-700"
+                                    : pendingDecision === "rejected"
+                                        ? "bg-red-600 hover:bg-red-700"
+                                        : "bg-yellow-600 hover:bg-yellow-700"
+                                    }`}
+                            >
+                                {loading ? "Processing..." : "Confirm"}
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            )}
         </div>
     );
 };

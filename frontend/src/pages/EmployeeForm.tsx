@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from "react";
+import { useParams, useNavigate } from "react-router-dom";
 import {
     CheckCircle,
     AlertCircle,
@@ -12,6 +13,7 @@ import {
     Upload,
     FileCheck,
     Download,
+    Loader,
 } from "lucide-react";
 import { FormData, ValidationErrors, initialFormData } from "../types/form";
 import { validateStep } from "../utils/validation";
@@ -22,23 +24,29 @@ import {
     useSavedFormData,
 } from "../hooks/useApi";
 import { PDFService } from "../services/pdfService";
+import { applicationService, ApplicationFullDetails } from "../services/applications";
 import EmployeeDetailsStep from "../components/form/EmployeeDetailsStep";
 import PatientDetailsStep from "../components/form/PatientDetailsStep";
 import TreatmentDetailsStep from "../components/form/TreatmentDetailsStep";
 import ExpenseDetailsStep from "../components/form/ExpenseDetailsStep";
 import DocumentUploadStep from "../components/form/DocumentUploadStep";
 import DeclarationStep from "../components/form/DeclarationStep";
+import toast from "react-hot-toast";
 
 const EmployeeForm = () => {
+    const { id } = useParams();
+    const navigate = useNavigate();
+    const isEditMode = !!id;
+
     const [currentStep, setCurrentStep] = useState(1);
     const [formData, setFormData] = useState<FormData>(initialFormData);
-    const [validationErrors, setValidationErrors] = useState<ValidationErrors>(
-        {}
-    );
+    const [validationErrors, setValidationErrors] = useState<ValidationErrors>({});
+    const [isLoading, setIsLoading] = useState(false);
 
     // API integration hooks
     const {
         submitApplication,
+        updateApplication,
         isSubmitting,
         isSubmitted,
         submissionResult,
@@ -47,16 +55,114 @@ const EmployeeForm = () => {
     } = useApplicationSubmission();
 
     const { isServerOnline } = useServerHealth();
-    const { isAutoSaving } = useAutoSave(formData);
+    // Only use auto-save if NOT in edit mode
+    const { isAutoSaving } = useAutoSave(isEditMode ? initialFormData : formData);
     const savedFormData = useSavedFormData();
 
-    // Load saved form data on mount
+    // Load saved form data on mount ONLY if not editing
     useEffect(() => {
-        if (savedFormData && !isSubmitted) {
+        if (!isEditMode && savedFormData && !isSubmitted) {
             setFormData(savedFormData);
             console.log("Restored form data from localStorage");
         }
-    }, [savedFormData, isSubmitted]);
+    }, [savedFormData, isSubmitted, isEditMode]);
+
+    // Fetch application data if in edit mode
+    useEffect(() => {
+        if (isEditMode && id) {
+            const fetchApplication = async () => {
+                setIsLoading(true);
+                try {
+                    const data = await applicationService.getApplication(id);
+                    mapApplicationToForm(data);
+                } catch (error) {
+                    console.error("Failed to fetch application:", error);
+                    toast.error("Failed to load application details.");
+                    navigate("/status");
+                } finally {
+                    setIsLoading(false);
+                }
+            };
+            fetchApplication();
+        }
+    }, [id, isEditMode, navigate]);
+
+    // Helper to format date for input fields (YYYY-MM-DD)
+    const formatDate = (dateString: string | Date | undefined) => {
+        if (!dateString) return "";
+        try {
+            const date = new Date(dateString);
+            // Verify it's a valid date
+            if (isNaN(date.getTime())) return "";
+            return date.toISOString().split('T')[0];
+        } catch (e) {
+            console.error("Error formatting date:", dateString, e);
+            return "";
+        }
+    };
+
+    const mapApplicationToForm = (details: ApplicationFullDetails) => {
+        const app = details.application;
+        const newFormData: FormData = {
+            employee: {
+                facultyEmployeeName: app.employeeName,
+                designation: app.designation,
+                schoolCentreDepartment: app.department,
+                cghsCardNumber: app.cghsCardNumber,
+                cghsDispensary: app.cghsDispensary,
+                cardValidity: formatDate(app.cardValidity),
+                wardEntitlement: app.wardEntitlement,
+            },
+            patient: {
+                patientName: app.patientName,
+                cghsCardNumber: app.patientCghsCard,
+                relationshipWithEmployee: app.relationshipWithEmployee,
+            },
+            treatment: {
+                hospitalName: app.hospitalName,
+                hospitalAddress: app.hospitalAddress,
+                treatmentType: app.treatmentType,
+                clothesProvided: app.clothesProvided,
+                priorPermission: app.priorPermission,
+                permissionDetails: app.permissionDetails || "",
+                emergencyTreatment: app.emergencyTreatment,
+                emergencyDetails: app.emergencyDetails || "",
+                healthInsurance: app.healthInsurance,
+                insuranceAmount: app.insuranceAmount ? String(app.insuranceAmount) : "",
+            },
+            expenses: details.expenses.map(exp => ({
+                id: exp.id,
+                billNumber: exp.billNumber,
+                billDate: formatDate(exp.billDate),
+                description: exp.description,
+                amountClaimed: exp.amountClaimed,
+                amountPassed: exp.amountPassed,
+            })),
+            bankDetails: {
+                bankName: app.bankName,
+                branchAddress: app.branchAddress,
+                accountNumber: app.accountNumber,
+                ifscCode: app.ifscCode,
+            },
+            documents: {
+                enclosures: app.enclosuresCount,
+                photocopyCGHSCard: app.photocopyCGHSCard,
+                photocopiesOriginalPrescriptions: app.photocopiesOriginalPrescriptions,
+                originalBills: app.originalBills,
+                uploadedFiles: [], // Cannot pre-fill file objects, simplified for now
+            },
+            declaration: {
+                agreed: true,
+                signature: app.signature,
+                date: formatDate(app.declarationDate),
+                place: app.declarationPlace,
+                facultyEmployeeId: app.facultyEmployeeId,
+                mobileNumber: app.mobileNumber,
+                email: app.email,
+            },
+        };
+        setFormData(newFormData);
+    };
 
     const updateFormData = (section: keyof FormData, data: any) => {
         setFormData((prev) => ({
@@ -65,8 +171,11 @@ const EmployeeForm = () => {
         }));
     };
 
+
     const handleNext = () => {
         const errors = validateStep(currentStep, formData);
+        console.log("Validating step:", currentStep, "Form Data:", formData);
+        console.log("Validation Errors:", errors);
 
         if (Object.keys(errors).length === 0) {
             setValidationErrors({});
@@ -83,11 +192,16 @@ const EmployeeForm = () => {
             const errorElement = document.getElementById(
                 firstErrorKey.replace(/_/g, "-")
             );
+            console.log("First error key:", firstErrorKey, "Element found:", !!errorElement);
+
             if (errorElement) {
                 errorElement.scrollIntoView({
                     behavior: "smooth",
                     block: "center",
                 });
+            } else {
+                // Also log if element not found, might be why it "does nothing"
+                console.warn("Could not scroll to error element:", firstErrorKey);
             }
         }
     };
@@ -102,11 +216,17 @@ const EmployeeForm = () => {
     const handleSubmit = async () => {
         try {
             console.log("Submitting application with form data:", formData);
-            await submitApplication(formData);
-            console.log("Application submitted successfully");
+            if (isEditMode && id) {
+                await updateApplication(id, formData);
+                toast.success("Application updated successfully!");
+                navigate("/status");
+            } else {
+                await submitApplication(formData);
+                console.log("Application submitted successfully");
+            }
         } catch (error) {
             console.error("Error submitting application:", error);
-            // Error is handled by the hook
+            toast.error(error instanceof Error ? error.message : "Submission failed");
         }
     };
 
@@ -184,6 +304,7 @@ const EmployeeForm = () => {
             onPrevious: handlePrevious,
             isFirstStep: currentStep === 1,
             isLastStep: currentStep === steps.length,
+            isEditMode, // Pass this to child components if they accept it
         };
 
         switch (currentStep) {
@@ -208,6 +329,14 @@ const EmployeeForm = () => {
     const completedSteps = currentStep - 1;
     const progressPercentage = (completedSteps / steps.length) * 100;
 
+    if (isLoading) {
+        return (
+            <div className="flex items-center justify-center min-h-screen">
+                <Loader className="w-8 h-8 text-blue-600 animate-spin" />
+                <span className="ml-2 text-gray-600">Loading application details...</span>
+            </div>
+        );
+    }
     if (isSubmitted && submissionResult) {
         return (
             <div className="max-w-3xl mx-auto">
@@ -410,13 +539,12 @@ const EmployeeForm = () => {
                         <React.Fragment key={step.id}>
                             <div className="flex flex-col items-center flex-1">
                                 <div
-                                    className={`w-10 h-10 rounded-full flex items-center justify-center text-sm font-bold ${
-                                        currentStep > step.id
-                                            ? "bg-gov-secondary-600 text-white"
-                                            : currentStep === step.id
+                                    className={`w-10 h-10 rounded-full flex items-center justify-center text-sm font-bold ${currentStep > step.id
+                                        ? "bg-gov-secondary-600 text-white"
+                                        : currentStep === step.id
                                             ? "bg-gov-primary-600 text-white"
                                             : "bg-gov-neutral-200 text-gov-neutral-600"
-                                    }`}
+                                        }`}
                                     aria-current={
                                         currentStep === step.id
                                             ? "step"
@@ -430,11 +558,10 @@ const EmployeeForm = () => {
                                     )}
                                 </div>
                                 <div
-                                    className={`mt-2 text-center ${
-                                        currentStep === step.id
-                                            ? "text-gov-primary-800"
-                                            : "text-gov-neutral-600"
-                                    }`}
+                                    className={`mt-2 text-center ${currentStep === step.id
+                                        ? "text-gov-primary-800"
+                                        : "text-gov-neutral-600"
+                                        }`}
                                 >
                                     <div className="text-xs font-medium">
                                         {step.title}
@@ -446,11 +573,10 @@ const EmployeeForm = () => {
                             </div>
                             {index < steps.length - 1 && (
                                 <div
-                                    className={`flex-1 h-0.5 self-center mt-5 ${
-                                        currentStep > step.id
-                                            ? "bg-gov-secondary-300"
-                                            : "bg-gov-neutral-200"
-                                    }`}
+                                    className={`flex-1 h-0.5 self-center mt-5 ${currentStep > step.id
+                                        ? "bg-gov-secondary-300"
+                                        : "bg-gov-neutral-200"
+                                        }`}
                                 ></div>
                             )}
                         </React.Fragment>

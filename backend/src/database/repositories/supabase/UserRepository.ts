@@ -165,12 +165,12 @@ export class SupabaseUserRepository implements UserRepository {
         // DB schema for employees table doesn't have 'role' column, so we assume all in 'employees' are 'employee' role?
         // Or if we added 'role' column? No we didn't.
 
-        let data: any[] = [];
+        let data: any[] | null = [];
         let error: any;
 
         if (role === 'employee') {
             ({ data, error } = await client
-                .from("employees")
+                .from("employees" as string)
                 .select("*")
                 .order("created_at", { ascending: false }));
         } else {

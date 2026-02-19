@@ -5,11 +5,14 @@ import {
     CheckCircle,
     AlertCircle,
     FileText,
+    Edit,
 } from "lucide-react";
+import { useNavigate } from "react-router-dom";
 import { applicationService } from "../services/applications";
 import type { ApplicationDetails } from "../services/applications";
 
 const StatusTracker = () => {
+    const navigate = useNavigate();
     const [trackingId, setTrackingId] = useState("");
     const [claimStatus, setClaimStatus] = useState<any>(null);
     const [loading, setLoading] = useState(false);
@@ -106,6 +109,7 @@ const StatusTracker = () => {
             );
 
             const statusData = {
+                id: application.id,
                 trackingId: application.applicationNumber,
                 employeeName: application.employeeName,
                 department: application.department,
@@ -126,7 +130,7 @@ const StatusTracker = () => {
         } catch (error: any) {
             setError(
                 error.message ||
-                    "Application not found. Please check your tracking ID and try again."
+                "Application not found. Please check your tracking ID and try again."
             );
             setClaimStatus(null);
         } finally {
@@ -154,10 +158,27 @@ const StatusTracker = () => {
                     <h1 className="text-2xl font-semibold text-blue-800">
                         Track Claim Status
                     </h1>
-                    <p className="text-gray-600 mt-1">
-                        दावे की स्थिति ट्रैक करें / Track Your Medical
-                        Reimbursement Claim Status
-                    </p>
+                    <div className="flex justify-between items-start mt-1">
+                        <p className="text-gray-600">
+                            दावे की स्थिति ट्रैक करें / Track Your Medical
+                            Reimbursement Claim Status
+                        </p>
+                        {claimStatus &&
+                            claimStatus.currentStatus ===
+                            "needs_clarification" && (
+                                <button
+                                    onClick={() =>
+                                        navigate(
+                                            `/modify/${claimStatus.id}`
+                                        )
+                                    }
+                                    className="flex items-center space-x-2 px-4 py-2 bg-yellow-600 text-white rounded-md hover:bg-yellow-700 transition-colors shadow-sm"
+                                >
+                                    <Edit className="w-4 h-4" />
+                                    <span>Modify Application</span>
+                                </button>
+                            )}
+                    </div>
                 </div>
 
                 <div className="p-6">
@@ -247,7 +268,7 @@ const StatusTracker = () => {
                                         </p>
                                         {claimStatus.amountPassed > 0 &&
                                             claimStatus.amountPassed !==
-                                                claimStatus.totalAmount && (
+                                            claimStatus.totalAmount && (
                                                 <p className="text-sm text-green-600">
                                                     Amount Passed: ₹{" "}
                                                     {claimStatus.amountPassed.toLocaleString()}
